@@ -134,10 +134,114 @@ namespace Gex
                 return;
             }
         }
+        int slider=-1;
+        public void ResetSlider(){slider=-1;drag=false;}
+        public bool QuickSettings(){Dimensions();return new Rect(w-202,20,177,42).Contains(mouse);}
+        public bool QuickCamera(){Dimensions();return new Rect(w-340,20,132,42).Contains(mouse);}
+        Vector2 OptionsOrigin=>new Vector2((w-720)/2,(h-486)/2);
+        public void InputSettings()
+        {
+            Dimensions();
+            var m=Mouse.current;if(m==null)return;
+            var p=mouse-OptionsOrigin;
+            var helm=ship.helm;
+            if(m.leftButton.wasPressedThisFrame)
+            {
+                if(new Rect(494,413,194,46).Contains(p)){game.Settings(false);return;}
+                if(new Rect(32,413,186,46).Contains(p))
+                {
+                    var defaults=new MouseHelm();
+                    helm.sensitivity=defaults.sensitivity;helm.deadZone=defaults.deadZone;
+                    helm.response=defaults.response;helm.invertY=false;
+                }
+                if(new Rect(500,332,188,43).Contains(p))helm.invertY=!helm.invertY;
+                for(int i=0;i<3;i++)
+                    if(new Rect(282,105+i*77,307,45).Contains(p))slider=i;
+            }
+            if(slider>=0)
+            {
+                float t=Mathf.Clamp01((p.x-292)/286);
+                if(slider==0)helm.sensitivity=Mathf.Round(Mathf.Lerp(.2f,3,t)*100)/100;
+                if(slider==1)helm.deadZone=Mathf.Round(t*50)/200;
+                if(slider==2)helm.response=Mathf.Round(Mathf.Lerp(45,280,t))*.001f;
+            }
+            if(!m.leftButton.isPressed)slider=-1;
+        }
+        void Options()
+        {
+            Box(0,0,w,h,new Color(0,.01f,.03f,.74f));
+            var o=OptionsOrigin;
+            float x=o.x,y=o.y;
+            Box(x,y,720,486,ink);Box(x,y,720,3,cyan);
+            Text(x+32,y+40,"УПРАВЛЕНИЕ ПОЛЁТОМ",25,white);
+            Text(x+686,y+40,"F2   /   ESC",15,dim,TextAnchor.MiddleRight);
+            Box(x+32,y+78,656,1,Fade(dim,.28f));
+            var helm=ship.helm;
+            void Row(int index,string title,string hint,float f,string value)
+            {
+                float yy=y+127+index*77;
+                bool hot=slider==index || new Rect(x+282,yy-22,307,45).Contains(mouse);
+                Text(x+32,yy-8,title,18,white);Text(x+32,yy+15,hint,14,dim);
+                float left=x+292;
+                Box(left,yy-2,286,4,Fade(dim,.32f));
+                Box(left,yy-2,286*f,4,cyan);
+                Box(left+286*f-4,yy-10,8,20,hot?white:cyan);
+                Text(x+684,yy,value,17,hot?cyan:white,TextAnchor.MiddleRight);
+            }
+            Row(0,"Чувствительность","Ход курсора",Mathf.InverseLerp(.2f,3,helm.sensitivity),$"{helm.sensitivity:0.00}×");
+            Row(1,"Мёртвая зона","Область покоя в центре",helm.deadZone/.25f,$"{helm.deadZone*100:0.#} %");
+            Row(2,"Плавность поворота","Больше — мягче отклик",Mathf.InverseLerp(.045f,.28f,helm.response),$"{helm.response*1000:0} мс");
+            Text(x+32,y+352,"Инверсия по вертикали",18,white);
+            void Button(float dx,float dy,float width,string label,bool primary)
+            {
+                bool hover=new Rect(x+dx,y+dy,width,45).Contains(mouse);
+                Box(x+dx,y+dy,width,45,primary?(hover?white:cyan):Fade(cyan,hover?.25f:.11f));
+                Text(x+dx+width/2,y+dy+22,label,16,primary?ink:white,TextAnchor.MiddleCenter);
+            }
+            Button(500,332,188,helm.invertY?"ВКЛЮЧЕНА":"ВЫКЛЮЧЕНА",false);
+            Button(32,413,186,"ПО УМОЛЧАНИЮ",false);
+            Button(494,413,194,"ПРИМЕНИТЬ",true);
+        }
+        void FlightSight(Vector2 aim)
+        {
+            // Fixed boresight, steering cue and true velocity are independent.
+            var helm=ship.helm;
+            float reach=h*MouseHelm.Radius;
+            if(game.Steering)
+            {
+                var cursor=aim+new Vector2(helm.Stick.x,-helm.Stick.y)*reach;
+                var v=cursor-aim;
+                float r=v.magnitude;
+                if(helm.deadZone*reach>10) Circle(aim,helm.deadZone*reach,Fade(white,.38f),30,1);
+                var tone=r>reach*helm.deadZone?cyan:dim;
+                if(r>29)
+                {
+                    var a=aim+v.normalized*19; var b=cursor-v.normalized*10;
+                    Line(a,b,Fade(ink,.88f),3.7f);
+                    Line(a,b,Fade(tone,.92f),1.6f);
+                    for(float k=34;k<r-14;k+=21)
+                    {
+                        var tick=aim+v.normalized*k;
+                        Box(tick.x-1.6f,tick.y-1.6f,3.2f,3.2f,tone);
+                    }
+                }
+                Circle(cursor,8,Fade(ink,.86f),16,4);
+                Circle(cursor,8,tone,16,2);
+                Box(cursor.x-1.5f,cursor.y-1.5f,3,3,white);
+            }
+            for(int i=0;i<4;i++)
+            {
+                Vector2 d=i%2==0?Vector2.right:Vector2.up;
+                if(i>1)d=-d;
+                Line(aim+d*10,aim+d*20,Fade(ink,.9f),4);
+                Line(aim+d*10,aim+d*20,white,2);
+            }
+            Box(aim.x-1.5f,aim.y-1.5f,3,3,white);
+        }
         public bool QuickMap()
         {
             Dimensions();
-            return mouse.x>=w-400 && mouse.x<=w-274 && mouse.y>=18 && mouse.y<=65;
+            return mouse.x>=w-472 && mouse.x<=w-346 && mouse.y>=18 && mouse.y<=65;
         }
         public void InputMap()
         {
@@ -166,6 +270,7 @@ namespace Gex
             var old=GUI.matrix;var c=GUI.color;
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
             if(game.mapOpen)Map();else Hud();
+            if(game.settingsOpen)Options();
             GUI.color=c;GUI.matrix=old;
         }
         void Marker(Destination d)
@@ -281,14 +386,17 @@ namespace Gex
             if(Vector3.Dot(camera.transform.forward,ship.Forward)>.5f)
             {
                 var aim=ScreenPoint(nose);
-                for(int i=0;i<4;i++)
-                {
-                    var d=i%2==0?Vector2.right:Vector2.up;
-                    if(i>1)d=-d;
-                    Line(aim+d*7,aim+d*17,white,1.8f);
-                }
                 if(game.speed>12 && Vector3.Dot(camera.transform.forward,ship.velocity.normalized)>.7f)
-                    Circle(ScreenPoint(ship.position+ship.velocity.normalized*1500),6,cyan,12,1.6f);
+                {
+                    var motion=ScreenPoint(ship.position+ship.velocity.normalized*1500);
+                    if((motion-aim).magnitude>12)
+                    {
+                        var glide=new Color32(137,244,165,255);
+                        Circle(motion,6,glide,16,1.8f);
+                        Line(motion+Vector2.left*6,motion+Vector2.left*13,glide);
+                        Line(motion+Vector2.right*6,motion+Vector2.right*13,glide);
+                    }
+                }
             }
             var point=ship.mode==Guidance.Highway?Gate(ship.sector,Next(ship.sector)):ship.Waypoint;
             var rel=point-ship.position;
@@ -308,37 +416,41 @@ namespace Gex
                 ship.sector==ship.target.sector?ship.target.Title:"Врата • "+Names[Step(ship.sector,ship.target.sector)];
             Box(spot.x-122,spot.y+20,244,27,Fade(ink,.8f));
             Text(spot.x,spot.y+33,wp+"    "+Distance(rel.magnitude),15,amber,TextAnchor.MiddleCenter,244);
+            if(Vector3.Dot(camera.transform.forward,ship.Forward)>.5f)FlightSight(ScreenPoint(nose));
             Box(25,23,290,74,Fade(ink,.86f));Box(25,23,4,74,Colors[ship.sector]);
             Text(44,45,"ПЕРЕСЕЧЕНИЕ    /    "+Code(ship.sector),14,dim);
             Text(44,75,Names[ship.sector].ToUpperInvariant(),24,white);
-            Box(w-400,20,126,42,QuickMap()?Fade(cyan,.25f):Fade(ink,.9f));
-            Text(w-337,42,"M    КАРТА",16,cyan,TextAnchor.MiddleCenter);
-            Text(w-29,42,"V   КАМЕРА       H   ПОМОЩЬ",16,white,TextAnchor.MiddleRight);
-            Text(w-29,79,"F   МАГИСТРАЛЬ       G   АВТОПИЛОТ",15,cyan,TextAnchor.MiddleRight);
+            Box(w-472,20,126,42,QuickMap()?Fade(cyan,.25f):Fade(ink,.9f));
+            Text(w-409,42,"M    КАРТА",16,cyan,TextAnchor.MiddleCenter);
+            Box(w-340,20,132,42,QuickCamera()?Fade(cyan,.25f):Fade(ink,.9f));
+            Text(w-274,42,"V    КАМЕРА",16,white,TextAnchor.MiddleCenter);
+            Box(w-202,20,177,42,QuickSettings()?Fade(cyan,.25f):Fade(ink,.9f));
+            Text(w-114,42,"F2    НАСТРОЙКИ",16,white,TextAnchor.MiddleCenter);
+            Text(w-29,81,"F   МАГИСТРАЛЬ       G   АВТОПИЛОТ       H   ПОМОЩЬ",15,cyan,TextAnchor.MiddleRight);
             Box(25,h-130,319,105,Fade(ink,.9f));
             Text(42,h-104,Mode(),15,cyan);
             Text(42,h-67,$"{game.speed:0} м/с",32,white);
             Text(321,h-68,ship.mode==Guidance.Manual?$"тяга   {ship.throttle:0}":"ОТЗ   /   S",15,dim,TextAnchor.MiddleRight);
             Box(42,h-43,280,4,Fade(dim,.23f));Box(42,h-43,280*ship.boost,4,cyan);
             Box(w-288,h-102,263,77,Fade(ink,.9f));
-            Text(w-269,h-79,game.mouseSteering?"МЫШЬ   /   TAB":"СОКОЛ   /   S",15,white);
+            Text(w-269,h-79,game.Steering?"ПОЛЁТ ЗА КУРСОРОМ":"СОКОЛ   /   S",15,white);
             Text(w-269,h-50,$"Пушки {game.Count(game.gun)}    Тяга {game.Count(game.engine)}    Щит {game.Count(game.shield)}",16,dim);
             string msg=ship.AtBoundary?"Граница сектора   /   выбери врата":
                 game.Count(game.engine)==0?"2    Установить двигатели":game.clock<game.until?game.notice:
-                ship.mode==Guidance.Highway?"F    Выход с магистрали":game.clock<9?"W   Тяга       ПКМ   Поворот       X   Тормоз":"";
+                ship.mode==Guidance.Highway?"F    Выход с магистрали":game.clock<9?"ЛКМ   Поворот     Shift + Пробел   Следование":"";
             if(msg.Length>0){Box(w/2-210,34,420,39,Fade(ink,.83f));Text(w/2,53,msg,17,white,TextAnchor.MiddleCenter);}
             if(game.help)
             {
                 Box(w/2-319,h/2-213,638,426,ink);
                 Text(w/2-290,h/2-179,"СОКОЛ    /    УПРАВЛЕНИЕ",22,cyan);
-                string[] rows={"W / S     Тяга и реверс       X     Тормоз       Shift     Форсаж",
-                    "ПКМ или Tab     Мышь       A / D     Курс       ↑ / ↓     Тангаж",
-                    "Q / E     Крен       I J K L     Смещение       Z     Стабилизация",
-                    "V     Камера       СКМ     Обзор       Колесо     Дистанция",
+                string[] rows={"W / S     Тяга и реверс       X     Тормоз       Tab     Форсаж",
+                    "A / D     Влево и вправо       Shift     Вверх       C     Вниз",
+                    "Q / E     Крен       Стрелки     Поворот       Z     Стабилизация",
+                    "ЛКМ     Держать курсор       Shift + Пробел     Следование",
                     "М     Карта       T     Следующая цель       G     Автопилот",
                     "F     Вход и выход с магистрали       Врата     Пролети сквозь",
-                    "Пробел или ЛКМ     Огонь       1 / 2 / 3     Снять или вернуть модули",
-                    "R     Вернуться в Рубеж       H     Закрыть подсказку"};
+                    "Пробел     Огонь       V     Камера       СКМ     Обзор       F2     Настройки",
+                    "1 / 2 / 3     Модули       R     В Рубеж       H     Закрыть"};
                 for(int i=0;i<rows.Length;i++)Text(w/2-290,h/2-126+i*42,rows[i],17,white,TextAnchor.MiddleLeft,600);
             }
         }

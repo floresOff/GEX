@@ -77,4 +77,58 @@ public class SokolFlightTestsSimulation
             Assert.AreEqual(Vector3.zero,Lane(i,.5f));
         }
     }
+
+    [Test]
+    public void PersistentMouseSteeringAndRecenter()
+    {
+        var f=new FlightModel();
+        f.helm.Place(new Vector2(4,0),1000);
+        Assert.AreEqual(Vector2.zero,f.helm.Command());
+        f.helm.Move(new Vector2(96,0),1000);
+        float half=f.helm.Command().x;
+        Assert.Greater(half,0);Assert.Less(half,.5f);
+        for(int i=0;i<50;i++)Tick(f);
+        float first=f.attitude.eulerAngles.y;
+        for(int i=0;i<50;i++)Tick(f);
+        Assert.Greater(f.attitude.eulerAngles.y,first+6);
+        f.helm.Center();
+        float spin=f.angular.y;
+        Tick(f);
+        Assert.Less(f.angular.y,spin);Assert.Greater(f.angular.y,0);
+        for(int i=0;i<120;i++)Tick(f);
+        Assert.Less(f.angular.magnitude,.01f);
+        Assert.AreEqual(Vector3.zero,f.position);
+    }
+
+    [Test]
+    public void StrafeIsIndependentOfNoseAndBoost()
+    {
+        foreach(var axis in new[]{Vector2.left,Vector2.right,Vector2.up,Vector2.down})
+        {
+            var f=new FlightModel {attitude=Quaternion.Euler(13,50,24)};
+            var first=f.attitude;
+            for(int i=0;i<100;i++)f.Advance(.01f,0,Vector3.zero,axis,false,false,2);
+            var expected=first*new Vector3(axis.x,axis.y,0);
+            Assert.Greater(Vector3.Dot(f.velocity,expected),74);
+            Assert.Less(Quaternion.Angle(f.attitude,first),.05f);
+            Assert.Less(Mathf.Abs(Vector3.Dot(f.velocity,f.Forward)),.001f);
+            Assert.AreEqual(1f,f.boost);
+        }
+    }
+
+    [Test]
+    public void CursorGainAndInversionPreserveSpeedLimit()
+    {
+        var h=new MouseHelm();
+        h.Move(new Vector2(40,0),900);
+        float slow=h.Command().x;
+        h.Center();h.sensitivity=2;
+        h.Move(new Vector2(40,0),900);
+        Assert.Greater(h.Command().x,slow);
+        h.Center();h.invertY=true;
+        h.Move(new Vector2(0,2000),900);
+        Assert.AreEqual(Vector2.down,h.Command());
+        h.Move(new Vector2(2000,2000),900);
+        Assert.LessOrEqual(h.Command().magnitude,1.00001f);
+    }
 }

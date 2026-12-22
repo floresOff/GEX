@@ -117,6 +117,7 @@ public class SokolFlightTests
         InputSystem.settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
         InputSystem.settings.updateMode=InputSettings.UpdateMode.ProcessEventsManually;
         var keyboard=InputSystem.AddDevice<Keyboard>();
+        var mouse=InputSystem.AddDevice<Mouse>();
         try
         {
             void KeyDown(Key key)
@@ -142,6 +143,51 @@ public class SokolFlightTests
             KeyDown(Key.V);yield return null;
             Assert.IsTrue(Flag("cockpit"));
             Release();yield return null;
+            var sim=(Gex.FlightModel)type.GetField("flight").GetValue(controller);
+            foreach(var key in new[]{Key.A,Key.D,Key.LeftShift,Key.RightShift,Key.C})
+            {
+                sim.velocity=Vector3.zero;
+                KeyDown(key);yield return null;
+                var axis=key==Key.A?Vector3.left:key==Key.D?Vector3.right:key==Key.C?Vector3.down:Vector3.up;
+                Assert.Greater(Vector3.Dot(sim.velocity,axis),0,key.ToString());
+                Assert.AreEqual(Vector3.zero,sim.angular);
+                Assert.AreEqual(1,sim.boost);
+                Release();yield return null;
+            }
+            KeyDown(Key.F2);yield return null;
+            Assert.IsTrue(Flag("settingsOpen"));
+            var initial=sim.position;
+            Release();yield return null;
+            KeyDown(Key.D);yield return null;
+            Assert.AreEqual(initial,sim.position);
+            Release();yield return null;
+            KeyDown(Key.Escape);yield return null;
+            Assert.IsFalse(Flag("settingsOpen"));
+            Release();yield return null;
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.LeftShift,Key.Space));
+            InputSystem.Update();yield return null;
+            Assert.IsTrue(Flag("mouseSteering"));
+            Assert.IsNull(GameObject.Find("Pulse"));
+            Release();yield return null;
+            KeyDown(Key.Escape);yield return null;
+            Assert.IsFalse(Flag("mouseSteering"));
+            Release();yield return null;
+            foreach(bool inside in new[]{false,true})
+            {
+                type.GetMethod("SetView").Invoke(controller,new object[]{inside});
+                var aim=(Vector2)Camera.main.WorldToScreenPoint(sim.position+sim.Forward*1700);
+                var state=new MouseState{position=aim+Vector2.right*(Screen.height*.16f)};
+                InputSystem.QueueStateEvent(mouse,state.WithButton(MouseButton.Left));
+                InputSystem.Update();
+                yield return null;
+                Assert.Greater(sim.helm.Stick.x,.65f,"Cursor displacement");
+                Assert.Greater(sim.angular.y,0,"Steering must yaw to the right in either camera");
+                Assert.IsNull(GameObject.Find("Pulse"));
+                InputSystem.QueueStateEvent(mouse,state.WithButton(MouseButton.Left,false));
+                InputSystem.Update();
+                yield return null;
+                Assert.AreEqual(Vector2.zero,sim.helm.Stick);
+            }
             KeyDown(Key.W);yield return null;
             Assert.Greater((float)type.GetField("speed").GetValue(controller),0);
             Release();yield return null;
@@ -152,6 +198,7 @@ public class SokolFlightTests
         }
         finally
         {
+            InputSystem.RemoveDevice(mouse);
             InputSystem.RemoveDevice(keyboard);
             InputSystem.settings.updateMode=oldMode;
             InputSystem.settings.backgroundBehavior=oldBackground;

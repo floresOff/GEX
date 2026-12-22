@@ -6,6 +6,8 @@ namespace Gex
     public enum Guidance { Manual, Pilot, Joining, Highway }
     public sealed class FlightModel
     {
+        public const float TurnSpeed=68;
+        public readonly MouseHelm helm=new();
         public int sector, visited=1, transits;
         public Vector3 position, velocity, angular;
         public Quaternion attitude=Quaternion.identity;
@@ -24,6 +26,7 @@ namespace Gex
         }
         public void Join()
         {
+            helm.Center();
             if(mode==Guidance.Highway || mode==Guidance.Joining){Cancel();return;}
             lane=Nearest(sector,position);
             mode=Guidance.Joining;
@@ -31,6 +34,7 @@ namespace Gex
         public void Navigate(Destination to)
         {
             if(mode==Guidance.Highway)Cancel();
+            helm.Center();
             target=to;
             if(target.kind==Landmark.Point && (to.Position-Port[to.sector]).sqrMagnitude<180*180)
                 target=new Destination(to.sector,Landmark.Port);
@@ -45,6 +49,7 @@ namespace Gex
         }
         void Enter(int to)
         {
+            helm.Center();
             int from=sector;
             sector=to; visited|=1<<to; transits++;
             Vector3 gate=Gate(to,from);
@@ -105,7 +110,10 @@ namespace Gex
         public void Advance(float dt,float power,Vector3 turn,Vector2 strafe,bool burn,bool brake,int engines)
         {
             if(dt<=0)return;
-            if(engines==0){Cancel(true);velocity=Vector3.zero;angular=Vector3.zero;return;}
+            if(engines==0){helm.Center();Cancel(true);velocity=Vector3.zero;angular=Vector3.zero;return;}
+            var command=helm.Command();
+            var tilt=Vector2.ClampMagnitude(new Vector2(turn.x-command.y,turn.y+command.x),1);
+            turn=new Vector3(tilt.x,tilt.y,turn.z);
             if(brake || power!=0 || turn.sqrMagnitude>.0001f || strafe.sqrMagnitude>0 || burn)
                 if(mode!=Guidance.Manual)Cancel();
             if(mode==Guidance.Highway){Ride(dt);return;}
@@ -118,12 +126,13 @@ namespace Gex
             }
             else
             {
-                angular=Vector3.Lerp(angular,Vector3.Scale(turn,new Vector3(68,68,106)),1-Mathf.Exp(-6*dt));
+                angular=Vector3.Lerp(angular,Vector3.Scale(turn,new Vector3(TurnSpeed,TurnSpeed,106)),1-Mathf.Exp(-dt/helm.response));
                 attitude=(attitude*Quaternion.Euler(angular*dt)).normalized;
                 bool boosting=burn && boost>0 && !brake;
                 boost=Mathf.Clamp01(boost+dt*(boosting?-.23f:burn?0:.092f));
                 float limit=102.5f*engines;
                 throttle=Mathf.Clamp(throttle+power*dt*105,-48,limit);
+                strafe=Vector2.ClampMagnitude(strafe,1);
                 var local=attitude*new Vector3(strafe.x,strafe.y,0);
                 if(brake)
                 {
