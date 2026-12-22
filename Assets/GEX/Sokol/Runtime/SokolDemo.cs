@@ -1,7 +1,8 @@
 using UnityEngine;
-#if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
-#endif
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.InputSystem.Controls;
+using static Gex.SectorNetwork;
 
 namespace Gex
 {
@@ -13,34 +14,61 @@ namespace Gex
         public Material starlight, beam;
         public bool cockpit;
         public float speed;
-        float azimuth, elevation = 19, distance = 25, nextPulse;
-        bool showHelp = true;
+        public FlightModel flight=new FlightModel();
+        public bool mapOpen, help, mouseSteering;
+        public float clock;
+        public string notice="";
+        public float until;
         Camera view;
-        Transform sky;
-
+        SectorView space;
+        NavigationUI hud;
+        float azimuth,elevation=11,distance=28,nextPulse;
+        public bool settingsOpen;
+        public bool Steering { get; private set; }
+        bool waitForRelease, suppressFire;
+        const string Pref="GEX.Helm.";
+        AudioSource audioOut;
+        AudioClip ping, jump;
+        public Camera View=>view;
         void Start()
         {
-            // Fixed stars and a sparse nearby field for motion cues.
-            var random = new System.Random(737);
-            float Sample() => (float)random.NextDouble();
-            var points = new Vector3[3200*3];
-            var indices = new int[points.Length];
-            for (int i=0; i<points.Length; i+=3)
-            {
-                float y = Sample()*2-1, r = Mathf.Sqrt(1-y*y), a = Sample()*Mathf.PI*2;
-                var dir = new Vector3(Mathf.Cos(a)*r,y,Mathf.Sin(a)*r);
-                var xAxis = Vector3.Cross(dir,Vector3.up).normalized * (.42f+Sample()*1.25f);
-                var yAxis = Vector3.Cross(dir,xAxis);
-                var center = dir*890;
-                points[i] = center-xAxis-yAxis;
-                points[i+1] = center+yAxis;
-                points[i+2] = center+xAxis-yAxis;
-                for(int j=i;j<i+3;j++) indices[j]=j;
-            }
-            sky = new GameObject("Sky").transform;
-            sky.gameObject.AddComponent<MeshFilter>().mesh = new Mesh {vertices=points,triangles=indices};
-            sky.gameObject.AddComponent<MeshRenderer>().sharedMaterial = starlight;
+            LoadControls();
+            view=GetComponent<Camera>();
+            view.farClipPlane=12500;
+            space=new GameObject("Секторы").AddComponent<SectorView>();
+            space.Setup(this);
+            hud=new NavigationUI(this);
+            audioOut=gameObject.AddComponent<AudioSource>();
+            audioOut.playOnAwake=false;
+            ping=Tone(620,1070,.12f);
+            jump=Tone(220,48,.85f);
             SetView(cockpit);
+        }
+        AudioClip Tone(float a,float b,float duration)
+        {
+            var samples=new float[(int)(24000*duration)];
+            float phase=0;
+            for(int i=0;i<samples.Length;i++)
+            {
+                float t=(float)i/samples.Length;
+                phase+=Mathf.Lerp(a,b,t)*Mathf.PI*2/24000;
+                samples[i]=Mathf.Sin(phase)*Mathf.Sin(t*Mathf.PI)*(1-t)*.24f;
+            }
+            var clip=AudioClip.Create("Signal",samples.Length,1,24000,false);
+            clip.SetData(samples,0);return clip;
+        }
+        public void Say(string msg,bool transit=false)
+        {
+            until=clock+2.35f;
+            notice=msg;
+            if(audioOut)audioOut.PlayOneShot(transit?jump:ping);
+        }
+        void OnDestroy()
+        {
+            if(space)Destroy(space.gameObject);
+            if(ping)Destroy(ping);if(jump)Destroy(jump);
+            hud?.Dispose();
+            if(Steering)SetMouse(false);
         }
 
         public void Toggle(SokolModule model)
@@ -61,30 +89,46 @@ namespace Gex
             return n;
         }
 
+
         public void SetView(bool inside)
         {
             cockpit=inside;
-            if(!view) view=GetComponent<Camera>();
-            view.nearClipPlane = inside ? .025f : .2f;
-            view.fieldOfView = inside ? 67 : 49;
-            ship.glazing.enabled = !inside;
+            if(!view)view=GetComponent<Camera>();
+            view.nearClipPlane=inside?.025f:.25f;
+            view.fieldOfView=(inside?67:52)+Mathf.Clamp01(speed/700)*9;
+            ship.glazing.enabled=!inside;
             var t=ship.transform;
-            if(inside) transform.SetPositionAndRotation(ship.pilotEye.position,ship.pilotEye.rotation);
+            if(inside)transform.SetPositionAndRotation(ship.pilotEye.position,ship.pilotEye.rotation);
             else
             {
                 var look=t.rotation*Quaternion.Euler(elevation,azimuth,0);
-                transform.SetPositionAndRotation(t.position+t.up*.72f-look*Vector3.forward*distance,look);
+                var shift=Vector3.ClampMagnitude(flight.velocity-t.forward*Vector3.Dot(flight.velocity,t.forward),80)*.014f;
+                transform.SetPositionAndRotation(t.position+t.up*1.6f-look*Vector3.forward*distance-shift,look);
             }
-            if(sky) sky.position=transform.position;
+            if(space)space.Follow(transform.position,clock);
         }
-
-        public void Fly(float dt,float thrust, Vector3 turn)
+        public void Fly(float dt,float thrust,Vector3 turn)=>Simulate(dt,thrust,turn,Vector2.zero,false,false);
+        public void Simulate(float dt,float thrust,Vector3 turn,Vector2 strafe,bool boost,bool brake)
         {
             int engines=Count(engine);
-            speed=Mathf.Clamp(speed+thrust*dt*28*engines, -15, 75*engines);
-            if(engines==0) speed=0;
-            ship.transform.Rotate(turn*dt*56);
-            ship.transform.position+=ship.transform.forward*(speed*dt);
+            int sector=flight.sector;
+            var old=flight.mode;
+            // Keep the frame input constant, integrate short steps even on a slow frame.
+            while(dt>0)
+            {
+                float step=Mathf.Min(dt,1/100f);
+                flight.Advance(step,thrust,turn,strafe,boost,brake,engines);
+                dt-=step;
+            }
+            speed=flight.velocity.magnitude;
+            ship.transform.SetPositionAndRotation(flight.position,flight.attitude);
+            if(sector!=flight.sector)
+            {
+                space.Show(flight.sector);
+                Say("ПЕРЕХОД   /   "+Names[flight.sector].ToUpperInvariant(),true);
+            }
+            else if(old!=flight.mode && flight.mode==Guidance.Highway)Say("Захват магистрали");
+            else if(old==Guidance.Pilot && flight.mode==Guidance.Manual && speed<.1f && engines>0)Say("Точка достигнута");
         }
 
         public void Pulse()
@@ -103,50 +147,195 @@ namespace Gex
             }
         }
 
+
+        void LoadControls()
+        {
+            var helm=flight.helm;
+            helm.sensitivity=Mathf.Clamp(PlayerPrefs.GetFloat(Pref+"Gain",1),.2f,3);
+            helm.deadZone=Mathf.Clamp(PlayerPrefs.GetFloat(Pref+"Dead",.045f),0,.25f);
+            helm.response=Mathf.Clamp(PlayerPrefs.GetFloat(Pref+"Damping",.13f),.045f,.28f);
+            helm.invertY=PlayerPrefs.GetInt(Pref+"Invert")==1;
+        }
+        public void Settings(bool open)
+        {
+            if(settingsOpen==open)return;
+            settingsOpen=open;
+            if(open)
+            {
+                SetMouse(false);help=false;
+                hud.ResetSlider();
+                return;
+            }
+            var helm=flight.helm;
+            PlayerPrefs.SetFloat(Pref+"Gain",helm.sensitivity);
+            PlayerPrefs.SetFloat(Pref+"Dead",helm.deadZone);
+            PlayerPrefs.SetFloat(Pref+"Damping",helm.response);
+            PlayerPrefs.SetInt(Pref+"Invert",helm.invertY?1:0);
+
+            PlayerPrefs.Save();
+            waitForRelease=true;
+        }
+        void Capture(bool active)
+        {
+            if(Steering==active)return;
+            Steering=active;
+            flight.helm.Center();
+            if(active) { azimuth=0;elevation=11;SetView(cockpit); }
+            Cursor.lockState=active?CursorLockMode.Locked:CursorLockMode.None;
+            Cursor.visible=!active;
+        }
+        public void SetMouse(bool enabled)
+        {
+            mouseSteering=enabled;
+            Capture(enabled);
+            flight.helm.Center();
+            if(!enabled)waitForRelease=true;
+        }
+        public void Map(bool open)
+        {
+            mapOpen=open;
+            if(open){SetMouse(false);help=false;}
+            else waitForRelease=true;
+        }
+        public void Pilot()
+        {
+            Map(false);
+            if(Count(engine)==0){Say("Нет двигателей");return;}
+            if(flight.mode==Guidance.Pilot){flight.Cancel();Say("Автопилот выключен");}
+            else {flight.Navigate(flight.target);Say("Автопилот   /   "+flight.target.Title);}
+        }
+        public void ResetFlight()
+        {
+            flight=new FlightModel();LoadControls();
+            space.Show(0);
+            speed=clock=azimuth=until=0;
+            distance=28;elevation=11;help=false;
+            ship.transform.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
+            SetMouse(false);Map(false);hud.Home();SetView(cockpit);
+        }
+        // A quick key press can start and end between frames. Keep the press until consumed.
+        readonly System.Collections.Generic.HashSet<Key> presses=new();
+        void OnEnable()=>InputSystem.onEvent+=ReadKey;
+        void OnDisable()
+        {
+            InputSystem.onEvent-=ReadKey;
+            if(Steering)SetMouse(false);
+            presses.Clear();
+        }
+        void ReadKey(InputEventPtr evt,InputDevice device)
+        {
+            if(device is not Keyboard || (!evt.IsA<StateEvent>() && !evt.IsA<DeltaStateEvent>()))return;
+            foreach(var key in evt.EnumerateChangedControls(device))
+                if(key is KeyControl button && button.ReadValueFromEvent(evt)>.5f)
+                    presses.Add(button.keyCode);
+        }
+        void OnApplicationFocus(bool focus)
+        {
+            if(!focus){presses.Clear();SetMouse(false);}
+        }
         void Update()
         {
-#if ENABLE_INPUT_SYSTEM
-            var k=Keyboard.current;
-            if(k==null) return;
-            bool Held(Key key) => k[key].isPressed;
-            bool Tap(Key key) => k[key].wasPressedThisFrame;
-            float Axis(Key plus,Key minus) => (Held(plus)?1:0)-(Held(minus)?1:0);
-            if(Tap(Key.V)) SetView(!cockpit);
-            if(Tap(Key.H)) showHelp=!showHelp;
-            if(Tap(Key.Digit1)) Toggle(gun);
-            if(Tap(Key.Digit2)) Toggle(engine);
-            if(Tap(Key.Digit3)) Toggle(shield);
-            if(Tap(Key.R))
+            try {ReadControls();}
+            finally {presses.Clear();}
+        }
+        void ReadControls()
+        {
+            var k=Keyboard.current; var m=Mouse.current;
+            bool Held(Key key)=>k!=null && k[key].isPressed;
+            bool Tap(Key key)=>presses.Contains(key);
+            float Axis(Key plus,Key minus)=>(Held(plus)?1:0)-(Held(minus)?1:0);
+            if(Tap(Key.F2)){Settings(!settingsOpen);return;}
+            if(settingsOpen)
             {
-                ship.transform.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
-                speed=azimuth=0; distance=25; elevation=19;
+                if(Tap(Key.Escape) || Tap(Key.Enter))Settings(false);
+                else hud.InputSettings();
+                return;
             }
-            if(Held(Key.Space) && Time.time>=nextPulse) {Pulse(); nextPulse=Time.time+.17f;}
-            var mouse=Mouse.current;
-            if(mouse!=null && !cockpit)
+            if(Tap(Key.M)){Map(!mapOpen);return;}
+            if(Tap(Key.Escape))
             {
-                if(mouse.leftButton.isPressed)
+                if(mapOpen)Map(false);
+                else if(help)help=false;
+                else if(Steering)SetMouse(false);
+                else Settings(true);
+                return;
+            }
+            if(mapOpen)
+            {
+                if(Tap(Key.G))Pilot();
+                else if(Tap(Key.Home)||Tap(Key.R))hud.Home();
+                else hud.InputMap();
+                return;
+            }
+            if(m!=null && !m.leftButton.isPressed)waitForRelease=false;
+            if(m!=null && !Steering && m.leftButton.wasPressedThisFrame && !waitForRelease)
+            {
+                if(hud.QuickMap()){Map(true);return;}
+                if(hud.QuickSettings()){Settings(true);return;}
+                if(hud.QuickCamera()){waitForRelease=true;azimuth=0;elevation=11;SetView(!cockpit);return;}
+            }
+            if(Tap(Key.H))help=!help;
+            if(Tap(Key.R)){ResetFlight();return;}
+            if(Tap(Key.V)){azimuth=0;elevation=11;SetView(!cockpit);}
+            bool shift=Held(Key.LeftShift)||Held(Key.RightShift);
+            if(!Held(Key.Space))suppressFire=false;
+            bool toggle=shift && Tap(Key.Space);
+            if(toggle)
+            {
+                suppressFire=true;
+                SetMouse(!mouseSteering);
+            }
+            if(Tap(Key.Digit1))Toggle(gun);
+            if(Tap(Key.Digit2))Toggle(engine);
+            if(Tap(Key.Digit3))Toggle(shield);
+            if(Tap(Key.G)){SetMouse(false);Pilot();}
+            if(Tap(Key.F))
+            {
+                SetMouse(false);
+                if(Count(engine)>0)flight.Join();else Say("Нет двигателей");
+            }
+            if(Tap(Key.Z))
+            {
+                flight.Cancel();flight.assist=!flight.assist;
+                Say(flight.assist?"Стабилизация включена":"Свободный дрейф");
+            }
+            if(Tap(Key.T))
+            {
+                flight.Cancel();
+                flight.target=new Destination(flight.sector,(Landmark)(((int)flight.target.kind+1)%4));
+                Say(flight.target.Title);
+            }
+            if(Held(Key.Space) && !suppressFire && clock>=nextPulse)
+            {Pulse();nextPulse=clock+.17f;}
+            float dt=Mathf.Min(Time.deltaTime,.125f);
+            clock+=dt;
+            var turn=new Vector3(Axis(Key.DownArrow,Key.UpArrow), Axis(Key.RightArrow,Key.LeftArrow), Axis(Key.Q,Key.E));
+            if(m!=null)
+            {
+                bool held=m.leftButton.isPressed;
+                var pointer=m.position.ReadValue();
+                bool wasSteering=Steering;
+                Capture(mouseSteering || (held && !waitForRelease));
+                if(Steering && !wasSteering && held)
                 {
-                    var delta=mouse.delta.ReadValue()*.19f;
-                    azimuth+=delta.x;
-                    elevation=Mathf.Clamp(elevation-delta.y,-89,89);
+                    var nose=(Vector2)view.WorldToScreenPoint(flight.position+flight.Forward*1700);
+                    flight.helm.Place(pointer-nose,Screen.height);
                 }
-                distance=Mathf.Clamp(distance-mouse.scroll.ReadValue().y*.02f,16,55);
+                else if(Steering && wasSteering && !toggle)
+                {
+                    flight.helm.Move(m.delta.ReadValue(),Screen.height);
+                }
+                else if(!Steering && !cockpit && m.middleButton.isPressed)
+                {
+                    var delta=m.delta.ReadValue();
+                    azimuth+=delta.x*.23f;elevation=Mathf.Clamp(elevation-delta.y*.23f,-80,80);
+                }
+                if(!cockpit)distance=Mathf.Clamp(distance-m.scroll.ReadValue().y*.027f,18,80);
             }
-            Fly(Time.deltaTime, Axis(Key.W,Key.S),new Vector3(Axis(Key.DownArrow,Key.UpArrow),
-                Axis(Key.D,Key.A),Axis(Key.Q,Key.E)*1.5f));
-#endif
+            var strafe=new Vector2(Axis(Key.D,Key.A),(shift && !suppressFire?1:0)-(Held(Key.C)?1:0));
+            Simulate(dt,Axis(Key.W,Key.S),turn,strafe,Held(Key.Tab),Held(Key.X));
             SetView(cockpit);
         }
-
-        void OnGUI()
-        {
-            if (!showHelp) return;
-            GUI.Box(new Rect(16,16,410,80),"");
-            GUI.Label(new Rect(30,22,390,68),
-                $"ОТЗ   /   СОКОЛ   ·   S      {speed:F0} м/с     V  Камера    H  Скрыть\n"+
-                $"1  Пушки ({Count(gun)})     2  Двигатели ({Count(engine)})     3  Щит ({Count(shield)})\n"+
-                "W S   /   A D   /   ↑ ↓   /   Q E      Пробел  Огонь     R  Сброс");
-        }
+        void OnGUI(){hud?.Draw();}
     }
 }
