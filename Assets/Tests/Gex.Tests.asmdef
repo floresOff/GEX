@@ -1,1 +1,1 @@
-{"name":"Gex.Tests","optionalUnityReferences":["TestAssemblies"]}
+{"name":"Gex.Tests","references":["Gex.Simulation"],"optionalUnityReferences":["TestAssemblies"]}
