@@ -237,18 +237,20 @@ namespace Gex.Universe
             int value=int.MinValue;
             foreach(var p in people)
             {
-                if(!LookingForPassage(p) || p.openBoarding>tick || Location(p)!=v.sector) continue;
+                if(!LookingForPassage(p) || p.openBoarding>tick)continue;
                 var town=sites[p.preferred];
                 if(!RouteAllowed(v,town.sector)) continue;
-                int score=p.ambition+100-sites[p.home].condition+pilot.empathy*(p.plan==Intention.Family ? 1 : 0);
+                int origin=Location(p);
+                int approach=Atlas.Distance(v.sector,origin);
+                int flight=Atlas.Distance(origin,town.sector);
+                int priority=Math.Min(240,(tick-p.openBoarding)/2)+100-sites[p.home].condition;
+                if(p.plan==Intention.Family)priority+=pilot.empathy;
+                int score=priority+PassageFare(p)*pilot.ambition/100
+                    -approach*54-flight*13-Risk(v,pilot,origin)-Risk(v,pilot,town.sector);
                 if(score>value) { passenger=p; value=score; }
             }
-            if(passenger==null)
-            {
-                v.goal=HomeCity(Atlas.Links[v.sector][Roll(Atlas.Links[v.sector].Length)]);
-                v.task=Activity.Returning; pilot.plan=Intention.Travel;
-                return true;
-            }
+            // An empty liner waits for an actual reservation before leaving its port.
+            if(passenger==null)return false;
             v.passenger=passenger.id; v.pickup=passenger.station; v.goal=passenger.preferred;
             v.task=Activity.Embark; pilot.plan=Intention.Aid;
             passenger.reservation=v.id+1;

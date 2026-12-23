@@ -25,86 +25,32 @@ namespace Gex.Universe
         {
             if(v.task==Activity.ToField || v.task==Activity.Extract)
             {
-                var field=fields[v.field]; sector=field.sector; return field.pos;
+                var field=fields[v.field]; sector=field.sector;
+                return v.berth==-v.field-1?v.anchor:field.pos;
             }
             int destination=v.task==Activity.ToPickup || v.task==Activity.Embark ? v.pickup : v.goal;
             if(destination<0) { sector=v.sector; return v.pos; }
             var site=sites[destination]; sector=site.sector;
-            return Berth(v,site);
-        }
-
-        static Place Berth(Vessel v,Station site)
-        {
-            double a=v.id*2.39996323;
-            float radius=site.id<Atlas.Count ? 215 : 151;
-            return site.pos+new Place((float)Math.Sin(a)*radius,23*(v.id%5-2),(float)Math.Cos(a)*radius);
-        }
-
-        // Move along a tangent for one leg when a straight segment would cut through
-        // a station. The simulation owns the detour, so the map and cockpit stay in sync.
-        bool Detour(Vessel v,Place forward,float meters,int speed)
-        {
-            float nearest=Math.Min(meters,speed+185);
-            Place away=default,radial=default;
-            float clearance=0;
-            foreach(var s in LocalStations(v.sector))
-            {
-                var offset=s.pos-v.pos;
-                float ahead=Place.Dot(offset,forward);
-                if(ahead<=0 || ahead>=nearest)continue;
-                var side=forward*ahead-offset;
-                float limit=(s.id<Atlas.Count ? 152 : 101)+(v.Plan.size=="XL"?35:v.Plan.size=="L"?21:10);
-                if(Place.Dot(side,side)>=limit*limit)continue;
-                nearest=ahead; clearance=limit; away=side; radial=offset;
-            }
-            if(clearance==0)return false;
-            float r=radial.Length;
-            var toward=radial.Unit;
-            var lateral=away-toward*Place.Dot(away,toward);
-            if(Place.Dot(lateral,lateral)<.0001f)
-            {
-                var basis=Math.Abs(toward.y)<.9f ? new Place(0,1,0) : new Place(1,0,0);
-                lateral=basis-toward*Place.Dot(basis,toward);
-            }
-            float sin=Math.Min(1,clearance/Math.Max(1,r));
-            float cos=(float)Math.Sqrt(Math.Max(0,1-sin*sin));
-            var dir=toward*cos+lateral.Unit*sin;
-            // Do not overshoot a nearby berth when a fast liner is rounding a dock.
-            float step=Math.Min(speed,Math.Min(r*cos+clearance*.67f,Math.Max(20,meters*.84f)));
-            v.facing=dir; v.pos+=dir*step;
-            v.miles+=(int)step;
-            return true;
+            return v.berth==destination+1?v.anchor:site.pos;
         }
 
         bool Move(Vessel v,Person p)
         {
-            var point=Aim(v,out int sector);
-            bool jump=sector!=v.sector;
-            int next=Atlas.Step(v.sector,sector);
-            if(jump) point=Atlas.Gate(v.sector,next);
-            var delta=point-v.pos;
-            float meters=delta.Length;
-            int speed=Math.Max(35,v.Plan.speed*(80+p.skill/3)/100);
-            if(v.health<50) speed=speed*2/3;
-            if(v.sector==storm) speed=speed*3/4;
-            if(v.fuel==0)speed=Math.Min(speed,48);
+            Aim(v,out int sector);
             v.dock=-1;
-            if(meters>1 && Detour(v,delta.Unit,meters,speed)) return false;
-            v.miles+=(int)Math.Min(meters,speed);
-            if(meters>.001f) v.facing=delta.Unit;
-            if(meters>speed)
+            int speed=Cruise(v,p);
+            if(sector!=v.sector)
             {
-                v.pos+=v.facing*speed;
+                v.berth=0;
+                int next=Atlas.Step(v.sector,sector);
+                if(Approach(v,GatePoint(v,v.sector,next,false),speed,true))
+                    Transit(v,p,next,GatePoint(v,next,v.sector,true));
                 return false;
             }
-            v.pos=point;
-            if(!jump) return true;
-            v.pos=v.last=Atlas.Gate(next,v.sector)*.975f;
-            v.sector=next;
-            v.launches++;
-            p.fatigue=Math.Min(100,p.fatigue+2);
-            Incident(v,p);
-            return false;
+            int target=TargetBerth(v);
+            if(target==0)return true;
+            var center=target<0?fields[-target-1].pos:sites[target-1].pos;
+            return Approach(v,Rendezvous(v,target,center),speed);
         }
 
         bool FindWork(Vessel v,Person p)
@@ -186,7 +132,6 @@ namespace Gex.Universe
         void Fleet(Vessel v)
         {
             if(v.id==personalShip || !v.Active) return;
-            v.last=v.pos;
             if(v.captain<0)
             {
                 if(v.owner!=Player && tick%60==v.id%60)
@@ -225,7 +170,9 @@ namespace Gex.Universe
                     v.task=Activity.Idle;
                     if(!FindWork(v,p))
                     {
-                        p.plan=Intention.Study; v.wait=8+Roll(13);
+                        bool passengerLine=v.Plan.duty==Duty.Transport;
+                        p.plan=passengerLine?Intention.Travel:Intention.Study;
+                        v.wait=passengerLine?14+Roll(14):8+Roll(13);
                         if(v.dock<0) { v.goal=v.sector; v.task=Activity.Returning; }
                     }
                     return;
@@ -235,10 +182,7 @@ namespace Gex.Universe
                 case Activity.Extract: Dig(v); return;
                 case Activity.Assemble: return;
             }
-            int before=v.sector;
-            bool reached=Move(v,p);
-            if(before==v.sector)Burn(v,(v.pos-v.last).Length);
-            if(!reached)return;
+            if(!Move(v,p))return;
             v.dock=v.task==Activity.ToPickup || v.task==Activity.Embark ? v.pickup : v.goal;
             switch(v.task)
             {
@@ -318,8 +262,9 @@ namespace Gex.Universe
                 SignOn(old,officer);
             }
             old.hold=true; old.task=Activity.Standby; old.rendezvous=next.rendezvous=0;
-            var berth=Berth(old,sites[dock]);
-            if((berth-old.pos).Length<80) berth=sites[dock].pos*2-berth;
+            var berth=ChooseBerth(old,dock+1,sites[dock].pos,ships);
+            if((berth-old.pos).Length<80)old.anchor=berth=sites[dock].pos*2-berth;
+            next.berth=0;
             var playerPosition=old.pos;
             old.last=old.pos=berth;
             next.task=Activity.Idle; next.hold=true;

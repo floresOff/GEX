@@ -76,14 +76,20 @@ namespace Gex.Universe
                         bool internalRoute=v.owner==a.owner && v.owner==b.owner;
                         int gain=offer-ask;
                         int priority=Priority(b,g,captain);
-                        if(gain<=0 && !internalRoute && (v.owner==Player || priority<125)) continue;
+                        bool carrier=v.owner!=a.owner && v.owner!=b.owner;
+                        // A third-party hauler must cover both the quoted cargo cost and
+                        // an operating allowance. A buyer can still provision its own stores.
+                        if(gain<=0 && (carrier || !internalRoute && (v.owner==Player || priority<125)))continue;
                         if(v.owner!=a.owner) amount=(int)Math.Min(amount,Available(v.owner)/ask);
                         if(v.owner!=b.owner) amount=(int)Math.Min(amount,(Available(b.owner)+b.procurement)/offer);
                         if(amount<=0) continue;
                         int distance=Atlas.Distance(a.sector,b.sector);
-                        int risk=Risk(v,captain,b.sector);
+                        int fuelCost=(3200*(approach+distance+1)+v.Plan.rangePerUnit-1)/v.Plan.rangePerUnit*Price[Fuel];
+                        if(carrier && amount*gain<fuelCost+5)continue;
+                        int risk=Risk(v,captain,b.sector)+Risk(v,captain,a.sector)/3;
                         float potential=Clamp(gain*100/Price[g],-30,90)*(1f+captain.ambition*.012f);
-                        float score=(priority+potential-risk+(b.owner==v.owner ? 14 : 0))*
+                        int trust=b.manager>=0 && captain.friend==b.manager ? captain.trust/5 : 0;
+                        float score=(priority+potential-risk+trust+(b.owner==v.owner ? 14 : 0))*
                             (.65f+Math.Min(32,amount*Size[g])*.022f)/(1+.38f*approach+.32f*distance);
                         if(score<=best) continue;
                         best=score; src=a; dst=b; item=g; qty=amount;

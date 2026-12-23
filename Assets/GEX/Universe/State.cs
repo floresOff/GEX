@@ -49,6 +49,16 @@ namespace Gex.Universe
         public int passenger=-1, health=100, nextIncident, retireAt, restrictGood=-1, restrictSector=-1;
         public int fuel;
         public float spentRange;
+        // A positive berth refers to station+1, a negative one to -(deposit+1).
+        public int berth, yielding, pace;
+        public Place anchor;
+        public int Radius=>hull switch
+        {
+            Hull.Carrier=>38,
+            Hull.Heavy or Hull.Builder or Hull.Destroyer=>27,
+            Hull.Freighter or Hull.Liner or Hull.Corvette=>16,
+            _=>9
+        };
         public float Range=>Math.Max(0,fuel*Plan.rangePerUnit-spentRange);
         public int Fill=>fuel==0?0:Math.Max(1,World.Percent((int)Range,Plan.tank*Plan.rangePerUnit));
         public int[] fittings=new int[Goods.Count];
@@ -114,7 +124,7 @@ namespace Gex.Universe
             processed=new long[Goods.Count], used=new long[Goods.Count], installed=new long[Goods.Count],
             construction=new long[Goods.Count], losses=new long[Goods.Count], delivered=new long[Goods.Count];
         public long money, transitPaid, dispensed, pumpIncome;
-        public int fills, dryTanks;
+        public int fills, dryTanks, sidesteps, yields, gateHolds;
         public int voyages, batches, commissions, launches, retirements, migrations, ballots, incidents, fulfilled, hires, charters;
     }
 

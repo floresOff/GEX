@@ -33,6 +33,7 @@ namespace Gex.Universe
             Requests();
             if(charter>0 && tick>=pickupDeadline && Flagship.passenger<0) CancelCharter(true);
             // Vary first mover fairly. A vessel created above gets the same saved ID on every run.
+            BeginTraffic();
             int first=tick%ships.Count;
             for(int i=0;i<ships.Count;i++) Fleet(ships[(first+i)%ships.Count]);
             if(tick%30==0) RecordPrices();

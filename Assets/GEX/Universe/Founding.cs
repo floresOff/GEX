@@ -121,6 +121,7 @@ namespace Gex.Universe
             w.BeginDelegations();
             w.AddShip(0,Hull.Fighter,Player,-1);
             w.Flagship.dock=-1;
+            w.Flagship.berth=0;
             w.Flagship.pos=w.Flagship.last=new Place();
             for (int s=0; s<Atlas.Count; s++)
             {
@@ -225,7 +226,7 @@ namespace Gex.Universe
             var yard=sites[origin];
             var v=new Vessel {id=ships.Count,owner=owner,hull=hull,sector=yard.sector,home=origin,
                 dock=origin,pos=yard.pos,last=yard.pos,facing=new Place(0,0,1),built=tick,wait=Roll(10)};
-            v.pos=v.last=Berth(v,yard);
+            v.pos=v.last=ChooseBerth(v,yard.id+1,yard.pos,ships);
             foreach (var p in v.Plan.parts)
             {
                 if(p.good==Fuel)
