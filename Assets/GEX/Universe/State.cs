@@ -49,6 +49,7 @@ namespace Gex.Universe
         public int passenger=-1, health=100, nextIncident, retireAt, restrictGood=-1, restrictSector=-1;
         public int[] fittings=new int[Goods.Count];
         public bool hold;
+        public int rendezvous; // Dock ID plus one while a return order is outstanding.
         public long profit;
         public ShipPlan Plan => Plans.For(hull);
         public bool Active => task!=Activity.Wreck;
@@ -62,7 +63,8 @@ namespace Gex.Universe
     {
         public int id, race, faction, age, origin, home, station, ship=-1, post=-1;
         public int family, kin=-1, friend=-1, trust, relation, skill, courage, empathy, ambition, fatigue, wealth;
-        public int influence, jobs, lastMove, nextChoice, preferred=-1, vote;
+        public int influence, jobs, lastMove, nextChoice, preferred=-1, vote, portrait;
+        public bool followed;
         public string name, memory, previous;
         public Profession job;
         public Intention plan;

@@ -60,7 +60,7 @@ namespace Gex
         }
         public void ResetDesk()
         {
-            localVersion=-1;
+            localVersion=-1; ResetLookup();
             clicks.Clear();wheels.Clear(); Array.Clear(scroll,0,scroll.Length);
             sector=ship.sector; selected=sector; page=Page.Overview;
             person=vessel=jobIndex=pair=0; yard=1; crewShip=crewSite=-1;
@@ -70,6 +70,7 @@ namespace Gex
         {
             Array.Clear(scroll,0,scroll.Length);
             confirmNew=0;budgetNation=-1;
+            ResetLookup();
             if(next!=Page.Citizens)crewShip=crewSite=-1;
             page=next;
         }
@@ -82,10 +83,13 @@ namespace Gex
             good=site.shortage;
             if(good<0)
             {
-                good=0;
+                int first=-1;
                 for(int i=0;i<Goods.Count;i++)
-                    if(site.target[i]>0 && sim.cargo[i]>0){good=i;break;}
-                    else if(sim.Supply(site,i)>0)good=i;
+                {
+                    if(site.target[i]>0 && sim.cargo[i]>0) {first=i;break;}
+                    if(first<0 && (sim.Supply(site,i)>0 || sim.Demand(site,i)>0))first=i;
+                }
+                good=Mathf.Max(0,first);
             }
             foreach(var c in sim.jobs)
                 if(c.taken && (c.site==id || (sim.Supply(site,c.good)>0 && sim.cargo[c.good]<c.remaining)))
@@ -103,7 +107,7 @@ namespace Gex
         {
             if(id<0 || id>=sim.people.Count)return;
             Go(Page.Citizens);
-            person=id;personMode=0;crewShip=crewSite=-1;
+            person=id;personMode=0;scroll[0]=Mathf.Max(0,id-2);crewShip=crewSite=-1;
             sector=sim.Location(sim.people[id]);
         }
         void VesselPage(int id)
@@ -240,7 +244,7 @@ namespace Gex
                 {
                     if(index==(int)Page.Sector) {OpenSector(ship.sector); if(game.InPort)selected=sim.dock; }
                     else if(index==(int)Page.Market) Inspect(game.InPort?sim.dock:ship.sector);
-                    else { Go((Page)index); if(page==Page.Citizens){personMode=0;crewSite=crewShip=-1;} }
+                    else { Go((Page)index); if(page==Page.Citizens){personMode=0;crewSite=crewShip=-1;person=Mathf.Max(0,person); scroll[0]=Mathf.Max(0,person-2);} }
                 });
                 if(hover || active)Box(x,80,tab,49,Fade(cyan,active?.11f:.06f));
                 if(active)Box(x,127,tab,3,cyan);

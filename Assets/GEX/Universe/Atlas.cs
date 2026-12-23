@@ -10,6 +10,7 @@ namespace Gex.Universe
         public static Place operator +(Place a, Place b) => new Place(a.x+b.x, a.y+b.y, a.z+b.z);
         public static Place operator -(Place a, Place b) => new Place(a.x-b.x, a.y-b.y, a.z-b.z);
         public static Place operator *(Place a, float k) => new Place(a.x*k, a.y*k, a.z*k);
+        public static float Dot(Place a,Place b)=>a.x*b.x+a.y*b.y+a.z*b.z;
         public float Length => (float)Math.Sqrt(x*x + y*y + z*z);
         public Place Unit => this * (1f / Math.Max(.0001f, Length));
     }

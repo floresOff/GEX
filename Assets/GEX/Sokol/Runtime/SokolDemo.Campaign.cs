@@ -21,7 +21,13 @@ namespace Gex
         public float feedbackUntil;
         int autoDue,disabled;
         bool autosave=true, activeSession;
-        static string Slot(bool automatic) => Path.Combine(Application.persistentDataPath,"GEX",automatic?"orbit.auto":"orbit.save");
+        [NonSerialized] public string testDirectory;
+        string Slot(bool automatic)
+        {
+            string root=Application.isEditor && !string.IsNullOrEmpty(testDirectory)?
+                testDirectory:Path.Combine(Application.persistentDataPath,"GEX");
+            return Path.Combine(root,automatic?"orbit.auto":"orbit.save");
+        }
         public string CraftName => IsSokol ? "Сокол" : world.Flagship.Plan.name;
 
         void BeginCampaign()
@@ -99,22 +105,28 @@ namespace Gex
         }
         void OnApplicationQuit() => Store(true);
 
+        public bool capturing { get; private set; }
         void Photograph()
         {
+            if(capturing)return;
             try
             {
                 string dir=Path.Combine(Application.persistentDataPath,"GEX","Photos");
                 Directory.CreateDirectory(dir);
                 string name="GEX-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".png";
                 ScreenCapture.CaptureScreenshot(Path.Combine(dir,name));
-                StartCoroutine(PhotoNotice(name));
+                capturing=true;
+                StartCoroutine(PhotoNotice(Path.Combine(dir,name)));
             }
             catch(Exception e) { Report("Снимок не сохранён · "+e.Message); }
         }
-        System.Collections.IEnumerator PhotoNotice(string name)
+        System.Collections.IEnumerator PhotoNotice(string path)
         {
             yield return null;
-            Report("Снимок · GEX/Photos/"+name);
+            capturing=false;
+            float deadline=Time.unscaledTime+4;
+            while(Time.unscaledTime<deadline && !File.Exists(path))yield return null;
+            Report(File.Exists(path)?"Снимок · GEX/Photos/"+Path.GetFileName(path):"Проверь папку GEX/Photos");
         }
 
         public void Desk(bool open)
@@ -125,7 +137,7 @@ namespace Gex
                 SetMouse(false); mapOpen=false; help=false;
                 if(settingsOpen) Settings(false);
             }
-            else { rate=1; waitForRelease=true; }
+            else { hud?.EndLookup(); rate=1; waitForRelease=true; }
         }
         public void Track()
         {

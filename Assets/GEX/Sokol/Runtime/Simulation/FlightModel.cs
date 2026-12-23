@@ -41,6 +41,10 @@ namespace Gex
             target=to;
             if(target.kind==Landmark.Point && (to.Position-Port[to.sector]).sqrMagnitude<180*180)
                 target=new Destination(to.sector,Landmark.Port);
+            if(world!=null && target.kind==Landmark.Point)
+                foreach(var site in world.sites)
+                    if(site.sector==to.sector && (to.Position-site.pos.Vector()).sqrMagnitude<145*145)
+                    { target=Destination.For(site); break; }
             mode=Guidance.Pilot;
         }
         void Face(Vector3 aim,float dt,float degrees)
@@ -106,16 +110,41 @@ namespace Gex
                 return;
             }
             var direction=delta.normalized;
-            // Keep the guided approach clear of the large station core.
-            var port=Port[sector]-position;
-            float ahead=Vector3.Dot(port,direction);
-            if(ahead>0 && ahead<distance-10 && (port-direction*ahead).magnitude<175 && ahead<650)
-                direction=(direction+Vector3.up*1.35f).normalized;
+            // Use the nearest obstructing hull. The correction always points away from
+            // the line of sight, even during a vertical approach or when departing a berth.
+            float closest=Mathf.Min(780,distance-2);
+            Vector3 correction=default;
+            void Bypass(Vector3 center,float radius)
+            {
+                var offset=center-position;
+                float ahead=Vector3.Dot(offset,direction);
+                if(ahead<=0 || ahead>=closest)return;
+                var side=direction*ahead-offset;
+                if(side.sqrMagnitude>=radius*radius)return;
+                if(side.sqrMagnitude<.001f)
+                    side=Vector3.Cross(direction,Mathf.Abs(direction.y)>.9f ? Vector3.forward : Vector3.up);
+                closest=ahead;
+                correction=side.normalized*Mathf.Clamp(2.2f*radius/Mathf.Max(1,ahead),.55f,3.8f);
+            }
+            Bypass(Port[sector],206);
+            if(world!=null)
+                foreach(var s in world.LocalStations(sector))
+                    if(s.id>=Size)Bypass(s.pos.Vector(),150);
+            direction=(direction+correction).normalized;
             Face(direction,dt,105);
             float desired=Mathf.Min(335,Mathf.Sqrt(2*70*Mathf.Max(distance-standOff,0)));
             if(gate) desired=Mathf.Max(120,desired);
             velocity=Vector3.MoveTowards(velocity,direction*desired,135*dt);
             position+=velocity*dt;
+        }
+
+        void StayOutside(Vector3 core,float radius)
+        {
+            var away=position-core;
+            if(away.sqrMagnitude>=radius*radius)return;
+            var n=away.sqrMagnitude<.001f?Vector3.up:away.normalized;
+            position=core+n*radius;
+            velocity-=n*Mathf.Min(0,Vector3.Dot(velocity,n));
         }
 
         public void Advance(float dt,float power,Vector3 turn,Vector2 strafe,bool burn,bool brake,int engines)
@@ -165,13 +194,10 @@ namespace Gex
             }
             foreach(int destination in Universe.Atlas.Links[sector])
                 if(Crossed(last,position,Gate(sector,destination))) {Enter(destination);return;}
-            var away=position-Port[sector];
-            if(away.sqrMagnitude<150*150)
-            {
-                var n=away.sqrMagnitude<.001f?Vector3.up:away.normalized;
-                position=Port[sector]+n*150;
-                velocity-=n*Mathf.Min(0,Vector3.Dot(velocity,n));
-            }
+            StayOutside(Port[sector],150);
+            if(world!=null)
+                foreach(var site in world.LocalStations(sector))
+                    if(site.id>=Size)StayOutside(site.pos.Vector(),105);
             if(position.magnitude>Radius)
             {
                 var n=position.normalized;

@@ -124,7 +124,8 @@ namespace Gex.Universe
                     int first=people.Count;
                     for (int n=0;n<4;n++)
                     {
-                        string name=Given[race][Roll(Given[race].Length)]+" "+surname;
+                        string given=Given[race][Roll(Given[race].Length)];
+                        string name=given+" "+surname;
                         string unique=name;
                         for (int serial=2; !used.Add(unique); serial++) unique=name+" · "+serial;
                         var p=new Person {id=people.Count,race=race,faction=faction,name=unique,home=home,station=home,origin=s,
@@ -132,6 +133,20 @@ namespace Gex.Universe
                             skill=14+Roll(68), courage=Roll(101), ambition=Roll(101), empathy=Roll(101), fatigue=Roll(34),
                             wealth=150+Roll(800),influence=10+Roll(45), trust=20+Roll(50), nextChoice=10+Roll(90),
                             memory="Дом в секторе "+Atlas.Names[s]+".", previous=""};
+                        int row=race+1;
+                        if(race==0)
+                        {
+                            row=given switch
+                            {
+                                "Ада" or "Инга" or "Рина" or "Амира" or "Ника" or "Мира" or "Зоя" or "Лея" or
+                                "Вера" or "Анна" or "Майя" or "Эмма" or "Дана" or "Юна" => 1,
+                                "Саша" or "Ким" or "Алекс" => p.id%2,
+                                _=>0
+                            };
+                        }
+                        int variant=(p.id*3+p.family+p.origin)%5;
+                        if(race==0) variant=Clamp((p.age-16+variant*3)/11,0,4);
+                        p.portrait=row*5+variant;
                         people.Add(p);
                     }
                 }
@@ -156,6 +171,7 @@ namespace Gex.Universe
             var yard=sites[origin];
             var v=new Vessel {id=ships.Count,owner=owner,hull=hull,sector=yard.sector,home=origin,
                 dock=origin,pos=yard.pos,last=yard.pos,facing=new Place(0,0,1),built=tick,wait=Roll(10)};
+            v.pos=v.last=Berth(v,yard);
             foreach (var p in v.Plan.parts)
             {
                 if (p.good<Engine) continue;

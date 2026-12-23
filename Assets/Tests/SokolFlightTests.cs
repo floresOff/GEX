@@ -195,6 +195,33 @@ public class SokolFlightTests
             var model=(Gex.FlightModel)type.GetField("flight").GetValue(controller);
             Assert.AreNotEqual(Gex.Guidance.Manual,model.mode);
             Release();yield return null;
+            bool ConsoleOpen()=>(bool)type.GetProperty("deskOpen").GetValue(controller);
+            // Both edges may arrive before the next game update.
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.B));
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+            InputSystem.Update();yield return null;
+            Assert.IsTrue(ConsoleOpen(),"short B press");
+            KeyDown(Key.Space);yield return null;
+            Assert.AreEqual(0,(int)type.GetField("rate").GetValue(controller));
+            Release();yield return null;
+            var world=(Gex.Universe.World)type.GetField("world").GetValue(controller);
+            int tick=world.tick;
+            string temp=System.IO.Path.Combine(Application.temporaryCachePath,"GexTests",System.Guid.NewGuid().ToString("N"));
+            type.GetField("testDirectory").SetValue(controller,temp);
+            KeyDown(Key.F5);yield return null;
+            Assert.AreEqual(tick,world.tick);
+            string save=System.IO.Path.Combine(temp,"orbit.save");
+            Assert.IsTrue(System.IO.File.Exists(save));
+            Release();yield return null;
+            world.Advance(10);
+            KeyDown(Key.F9);yield return null;
+            var loaded=(Gex.Universe.World)type.GetField("world").GetValue(controller);
+            Assert.AreNotSame(world,loaded);
+            Assert.AreEqual(tick,loaded.tick);
+            Assert.IsFalse(ConsoleOpen());
+            Release();yield return null;
+            System.IO.File.Delete(save);
+            System.IO.Directory.Delete(temp);
         }
         finally
         {

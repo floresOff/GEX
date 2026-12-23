@@ -242,6 +242,7 @@ namespace Gex
         void OnDisable()
         {
             InputSystem.onEvent-=ReadKey;
+            hud?.EndLookup();
             if(Steering)SetMouse(false);
             presses.Clear();
         }
@@ -269,9 +270,17 @@ namespace Gex
         {
             var k=Keyboard.current; var m=Mouse.current;
             bool Held(Key key)=>k!=null && k[key].isPressed;
-            bool Tap(Key key)=>presses.Contains(key);
+            bool Tap(Key key)=>presses.Contains(key) || (k!=null && k[key].wasPressedThisFrame);
             float Axis(Key plus,Key minus)=>(Held(plus)?1:0)-(Held(minus)?1:0);
-            if(Tap(Key.F12)) { Photograph(); return; }
+            if(deskOpen && hud.Typing)
+            {
+                if(Tap(Key.Escape) || Tap(Key.Enter)) hud.EndLookup();
+                else if(Tap(Key.Backspace))hud.EraseLetter();
+                else if(m!=null && m.leftButton.wasPressedThisFrame) { hud.EndLookup(); hud.InputDesk(); }
+                return;
+            }
+            if(Tap(Key.F12) || (!Steering && m!=null && m.leftButton.wasPressedThisFrame && hud.QuickPhoto()))
+            { Photograph();waitForRelease=true;return; }
             if(Tap(Key.F5)) { Store(); return; }
             if(Tap(Key.F9)) { Restore(); return; }
             if(Tap(Key.F2) && !deskOpen){Settings(!settingsOpen);return;}

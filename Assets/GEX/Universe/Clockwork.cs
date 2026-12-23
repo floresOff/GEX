@@ -84,7 +84,7 @@ namespace Gex.Universe
             var names=new HashSet<string>();
             foreach(var p in people)
             {
-                Require(p.id>=0 && people[p.id]==p && names.Add(p.name),"citizen identity");
+                Require(p.id>=0 && people[p.id]==p && names.Add(p.name) && (uint)p.portrait<25 && (uint)p.race<4,"citizen identity");
                 Require(p.wealth>=0 && sites[p.home].kind==Site.City && p.faction>=0 && p.faction<Atlas.Nations,"citizen home");
                 Require(p.ship<0 ? p.station>=0 && p.station<sites.Count :
                     p.station<0 && (ships[p.ship].captain==p.id || ships[p.ship].passenger==p.id),"resident location");
@@ -103,6 +103,7 @@ namespace Gex.Universe
             {
                 Require(ships[v.id]==v && (uint)v.sector<Atlas.Count && v.load>=0 && v.load<=v.quantity &&
                     (uint)v.hull<Plans.Ships.Length && v.owner>=0 && v.owner<=Player,"vessel");
+                Require(v.rendezvous>=0 && v.rendezvous<=sites.Count && (v.rendezvous==0 || (v.owner==Player && v.hold && v.captain>=0)),"return order");
                 if(v.captain>=0) Require(people[v.captain].ship==v.id,"duplicate captain");
                 if(v.passenger>=0) Require(people[v.passenger].ship==v.id && v.task==Activity.Ferry,"passenger");
                 foreach(int module in v.fittings) Require(module>=0,"negative fittings");

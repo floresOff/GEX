@@ -57,15 +57,26 @@ static class Scenarios
         Check(!w.Trade(mill.id,Ore,1,false) && !w.Trade(mill.id,Ore,-1,true),"negative or empty cargo");
         Check(w.LoadModule(Gun,false) && w.locker[Gun]==1 && w.cargo[Gun]==1,"remove physical fitting");
         Check(w.LoadModule(Gun,true) && !w.LoadModule(Gun,true),"remount without cloning");
+        Check(w.LoadModule(Engine,false) && !w.LoadModule(Engine,false) && w.LoadModule(Engine,true),"keep last engine");
         w.Validate();
+
+        var poor=World.Found(7441);
+        long social=poor.TotalMoney();
+        poor.bank[2]+=poor.bank[0]-5000; poor.bank[0]=5000;
+        poor.Advance(World.Day);
+        Check(poor.TotalMoney()==social && poor.ledger.transitPaid>0 && poor.clearing.Sum()==0 && poor.clearing[0]>0 && poor.Cash==85000,"transit insurance without minting credits");
+        poor.Validate();
 
         var colony=World.Found(7);
         Check(colony.Build(0,0,Site.Solar),colony.message);
         var plot=colony.sites.Last();
+        Check(plot.procurement==World.BuildReserve(Site.Solar) && colony.reserved[World.Player]==plot.procurement &&
+            colony.Cash==85000-plot.Plan.fee-plot.procurement,"material budget protected");
         Check(plot.Building && !colony.Build(0,0,Site.Yard),"unique plot");
         Check(plot.stock.Sum()==0 && plot.buildStock.Sum()==0,"no endowment");
         for(int t=0;t<1300 && plot.Building;t++) colony.Step();
         Check(!plot.Building && plot.buildStock.Sum()==0 && colony.ledger.construction[Kit]>=4,"real construction");
+        Check(plot.procurement==0,"unspent building funds released");
         int worker=colony.Candidate(0,Profession.Director);
         Check(colony.Hire(worker,manager:plot.id) && !colony.Hire(worker,manager:plot.id),"manager exclusivity");
         colony.Advance(40);
@@ -92,6 +103,17 @@ static class Scenarios
         Check(yard.Hire(captain,ship.id) && yard.Assign(ship.id,false),"crew auto-trader");
         yard.Advance(300);
         Check(ship.trips>0,"player captain route");
+        int pausedAt=0;
+        while(ship.goods<0 && pausedAt++<200)yard.Step();
+        Check(ship.goods>=0,"started a new delivery");
+        int load=ship.quantity, ordered=ship.goods, previousTrips=ship.trips;
+        long delivered=yard.ledger.delivered[ordered];
+        Check(yard.Recall(ship.id,1) && ship.quantity==load && ship.goods==ordered,"recall honours freight obligations");
+        for(int i=0;i<320 && ship.rendezvous>0;i++)yard.Step();
+        Check(ship.dock==1 && ship.hold && ship.rendezvous==0 && ship.trips>previousTrips &&
+            yard.ledger.delivered[ordered]>=delivered+load,"arrive after contracted cargo");
+        Check(yard.TakeHelm(ship.id) && yard.ships[0].captain==captain && yard.people[captain].ship==0,"officer stays with old hull");
+        Check(yard.TakeHelm(0) && yard.Assign(ship.id,false),"resume automatic orders");
         Check(yard.Mediate(0) && !yard.Mediate(0),"diplomatic cooldown");
         yard.Validate();
         var save=JsonSerializer.Serialize(yard,Fields);

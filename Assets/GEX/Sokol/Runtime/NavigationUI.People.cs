@@ -13,49 +13,32 @@ namespace Gex
             crewShip=shipId;crewSite=siteId;
             sector=crewSite>=0 ? sim.sites[crewSite].sector : sim.ships[crewShip].sector;
             personMode=2;
-            person=Mathf.Max(0,sim.Candidate(sector,crewSite>=0?Profession.Director:Profession.Captain));
+            person=-1;
         }
         void Citizens()
         {
             float x=X+20,b=Mid-40,r=Right+20;
             bool hire=crewShip>=0 || crewSite>=0;
-            Head(40,181,"Жители",278,sim.people.Count.ToString());
-            string[] filters={"Все","Местные","Нанять"};
-            for(int i=0;i<filters.Length;i++)
+            if(!Directory(hire))
             {
-                int mode=i;
-                Btn(37+96*i,218,92,filters[i],()=>
-                {
-                    if(!hire)sector=ship.sector;
-                    personMode=mode;scroll[0]=0;
-                    if(mode!=2)crewSite=crewShip=-1;
-                },personMode==i,33,cyan,15);
+                Head(x,181,"Справочник",b);
+                Copy(x,244,b,lookup.Trim().Length>0?"Совпадений нет. Попробуй ввести часть фамилии или номер без знака №.":
+                    personMode==3?"Здесь появятся отмеченные жители и те, кому ты помог. Нажми «Отметить» в карточке.":"Свободных кандидатов в этом секторе сейчас нет. Попробуй после прибытия следующего рейса.",17,4,white);
+                Btn(x,366,b,"Показать всех",()=>{personMode=0;ResetLookup();crewShip=crewSite=-1;scroll[0]=0;});
+                return;
             }
-            roster.Clear();
-            foreach(var resident in sim.people)
-            {
-                if(personMode!=0 && sim.Location(resident)!=sector)continue;
-                if(personMode==2 && (resident.ship>=0 || resident.job!=Profession.Local))continue;
-                roster.Add(resident);
-            }
-            if(personMode==2)roster.Sort((a,d)=>d.skill.CompareTo(a.skill));
-            ListArea(0,30,267,298,End-282,55,roster.Count,(i,y)=>
-            {
-                var who=roster[i];
-                Row(30,y,298,55,person==who.id,()=>person=who.id);
-                Text(45,y+16,who.name,16,white,Left,211);
-                Text(313,y+16,Atlas.States[who.faction],14,dim,RightAlign,55);
-                Text(45,y+38,Sim.Jobs[(int)who.job]+"   ·   "+Names[sim.Location(who)],14,dim,Left,271);
-            });
             var p=sim.people[person];
             Head(x,181,p.name,b,"№ "+(p.id+1).ToString("0000"),mint);
-            Text(x,232,Atlas.Species[p.race]+"     /     "+p.age+" лет     /     "+Atlas.States[p.faction],17,white,Left,b);
-            PairLine(x,274,b,"Занятие",Sim.Jobs[(int)p.job]);
-            PairLine(x,307,b,"Сектор",Names[sim.Location(p)],Colors[sim.Location(p)]);
-            PairLine(x,340,b,"Дом",sim.sites[p.home].name);
-            PairLine(x,373,b,"Сбережения",Money(p.wealth));
+            Portrait(p,x,220,174);
+            float info=x+193, length=b-193;
+            Text(info,235,Atlas.Species[p.race]+"    /    "+Years(p.age)+"    /    "+Atlas.States[p.faction],17,white,Left,length);
+            PairLine(info,273,length,"Занятие",Sim.Jobs[(int)p.job]);
+            PairLine(info,304,length,"Сектор",Names[sim.Location(p)],Colors[sim.Location(p)]);
+            PairLine(info,335,length,"Сбережения",Money(p.wealth));
+            Text(info,376,"Дом  ·  "+sim.sites[p.home].name,15,dim,Left,length);
             Text(x,421,"СЕЙЧАС",14,dim);
-            Text(x,454,Sim.Motives[(int)p.plan],20,cyan,Left,b);
+            Btn(x+b-158,412,158,p.followed?"В избранном":"Отметить",()=>p.followed=!p.followed,p.followed,34,amber,15);
+            Text(x,454,Sim.Motives[(int)p.plan],20,cyan,Left,b-152);
             Text(x,485,sim.Description(p),16,white,Left,b);
             if(p.ship>=0)Btn(x,510,b,"Показать корабль",()=>VesselPage(p.ship));
             else Btn(x,510,b,"Открыть станцию",()=>Inspect(p.station));

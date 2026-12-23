@@ -190,16 +190,20 @@ namespace Gex
                 PairLine(x,459,b,"Груз",v.goods<0?"—":Goods.Name[v.goods]+"   "+v.load+"/"+v.quantity);
                 PairLine(x,492,b,"Рейсов",v.trips.ToString());
                 PairLine(x,525,b,"Доход корабля",Money(v.profit),v.profit>=0?mint:bad);
+                if(v.dock>=0)
+                    PairLine(x,565,b,"Причал",sim.sites[v.dock].name,cyan);
+                if(v.passenger>=0)
+                    PairLine(x,596,b,"Пассажир",sim.people[v.passenger].name,cyan);
                 if(v.captain>=0)Btn(x,End-106,b*.49f,"Профиль капитана",()=>Profile(v.captain));
                 else if(own && v.Active)Btn(x,End-106,b*.49f,"Нанять капитана",()=>Recruit(v.id,-1),true);
                 Btn(x+b*.51f,End-106,b*.49f,"Перехватить курс",v.Active?()=>game.SetCourse(Destination.For(v)):null);
                 if(own)
                 {
-                    bool here=game.InPort && v.dock==sim.dock;
-                    Btn(x,End-56,b*.49f,v.hold?"Начать работу":"Встать в док",v.captain<0?null:()=>Check(sim.Assign(v.id,!v.hold,v.restrictSector,v.restrictGood)));
+                    bool here=game.InPort && v.dock==sim.dock && (v.task==Activity.Standby || v.task==Activity.Idle);
+                    Btn(x,End-56,b*.49f,v.hold?"Начать работу":"Пауза после рейса",v.captain<0?null:()=>Check(sim.Assign(v.id,!v.hold,v.restrictSector,v.restrictGood)));
                     Btn(x+b*.51f,End-56,b*.49f,here?"Взять управление":"К кораблю",v.dock<0?null:()=>
                     {
-                        if(here)game.ChangeShip(v.id);else Navigate(sim.sites[v.dock]);
+                        if(here)game.ChangeShip(v.id);else if(v.dock>=0)Navigate(sim.sites[v.dock]);
                     },here);
                 }
             }
@@ -222,7 +226,13 @@ namespace Gex
                         Check(sim.Assign(v.id,v.hold,v.restrictSector,g));
                     });
                 }
-                Copy(r,End-94,317,"Новые приказы вступают в силу после завершения текущего рейса. Для старта нужен капитан.",15,4);
+                int meet=game.InPort ? sim.dock : ship.target.IsStation ?
+                    (ship.target.kind==Landmark.Port?ship.target.sector:ship.target.id) : ship.sector;
+                int destination=v.rendezvous>0?v.rendezvous-1:meet;
+                Text(r,End-111,v.rendezvous>0?"Приказ на возврат":"После рейса к доку",15,v.rendezvous>0?amber:dim,Left,317);
+                Text(r,End-84,sim.sites[destination].name,16,white,Left,317);
+                Btn(r,End-56,317,v.rendezvous==meet+1?"Возвращается":game.InPort?"Вызвать в мой док":"Вызвать к станции",
+                    v.captain<0 || v.rendezvous==meet+1 ? null:()=>Check(sim.Recall(v.id,meet)));
                 return;
             }
             Head(r,181,"Оснащение",317);

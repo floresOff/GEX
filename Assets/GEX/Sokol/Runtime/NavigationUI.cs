@@ -40,7 +40,7 @@ namespace Gex
             }
             tile.SetPixels32(pixels);tile.Apply();
         }
-        public void Dispose()=>Object.Destroy(tile);
+        public void Dispose(){EndLookup(); Object.Destroy(tile);}
         public void Home(){pan=Vector2.zero;zoom=1;drag=false;}
         void Dimensions()
         {
@@ -239,6 +239,22 @@ namespace Gex
             }
             Box(aim.x-1.5f,aim.y-1.5f,3,3,white);
         }
+        Rect PhotoArea=>new Rect(game.mapOpen?w-508:game.deskOpen?305:322,game.mapOpen?14:20,46,42);
+        public bool QuickPhoto(){Dimensions();return !game.settingsOpen && PhotoArea.Contains(mouse);}
+        void PhotoButton()
+        {
+            if(game.settingsOpen || game.capturing)return;
+            var hit=PhotoArea;
+            bool hover=hit.Contains(mouse);
+            Box(hit.x,hit.y,hit.width,hit.height,hover?tint:Fade(ink,.9f));
+            var c=hit.center;
+            Color color=hover?cyan:dim;
+            Box(c.x-12,c.y-7,24,16,color);
+            Box(c.x-6,c.y-10,11,4,color);
+            Box(c.x-10,c.y-5,20,12,ink);
+            Circle(c+Vector2.up,4,color,15,1.8f);
+            if(hover && game.deskOpen)overflowHint="F12   Сохранить снимок";
+        }
         public bool QuickMap()
         {
             Dimensions();
@@ -274,6 +290,7 @@ namespace Gex
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
             overflowHint=null;
             if(game.deskOpen)Desk();else if(game.mapOpen)Map();else Hud();
+            PhotoButton();
             if(game.settingsOpen)Options();
             GUI.color=c;GUI.matrix=old;
         }

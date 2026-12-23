@@ -39,6 +39,29 @@ public class LivingWorldTests
     }
 
     [Test]
+    public void AutopilotAndManualFlightRespectIndustrialStations()
+    {
+        var world=World.Found(97);
+        var station=world.sites.First(s=>s.id>=Atlas.Count && s.sector==0);
+        var center=station.pos.Vector();
+        var axis=Vector3.up;
+        var f=new FlightModel { world=world,position=center-axis*430,attitude=Quaternion.FromToRotation(Vector3.forward,axis) };
+        for(int i=0;i<480;i++)
+        {
+            f.Advance(.02f,1,Vector3.zero,Vector2.zero,false,false,2);
+            Assert.GreaterOrEqual((f.position-center).magnitude,104.98f,"industrial hull penetration");
+        }
+        f.position=center-axis*530;
+        f.velocity=Vector3.zero;
+        f.Navigate(new Destination(0,Landmark.Point,center+axis*475));
+        for(int i=0;i<1750 && f.mode==Guidance.Pilot;i++)f.Advance(.02f,0,Vector3.zero,Vector2.zero,false,false,2);
+        Assert.AreEqual(Guidance.Manual,f.mode);
+        Assert.Less((f.position-f.target.Position).magnitude,20f,"detour around station");
+        f.Navigate(new Destination(0,Landmark.Point,center));
+        Assert.AreEqual(station.id,f.target.id,"snap interior waypoint to berth");
+    }
+
+    [Test]
     public void FileRoundTripWithTradeAndConstructionInProgress()
     {
         var w=World.Found(219);
@@ -140,6 +163,11 @@ public class LivingWorldTests
         Assert.IsNotNull(GameObject.Find(Atlas.Names[7]));
         w.Validate();
         Assert.IsTrue(Resources.Load<Shader>("DriftGas").isSupported);
+        var portraits=Resources.Load<Texture2D>("Citizens");
+        Assert.IsNotNull(portraits);
+        Assert.AreEqual(portraits.width,portraits.height);
+        Assert.GreaterOrEqual(portraits.width,800);
+        Assert.IsTrue(w.people.All(p=>p.race==0?p.portrait<10:p.portrait/5==p.race+1));
         LogAssert.NoUnexpectedReceived();
     }
 }

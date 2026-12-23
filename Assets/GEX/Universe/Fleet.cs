@@ -1,10 +1,26 @@
 using System;
+using System.Collections.Generic;
 using static Gex.Universe.Goods;
 
 namespace Gex.Universe
 {
     public sealed partial class World
     {
+        [NonSerialized] List<Station>[] bySector;
+        [NonSerialized] int cachedCount;
+
+        public List<Station> LocalStations(int sector)
+        {
+            if(bySector==null || cachedCount!=sites.Count)
+            {
+                bySector=new List<Station>[Atlas.Count];
+                for(int s=0;s<Atlas.Count;s++)bySector[s]=new List<Station>();
+                foreach(var station in sites)bySector[station.sector].Add(station);
+                cachedCount=sites.Count;
+            }
+            return bySector[sector];
+        }
+
         public Place Aim(Vessel v,out int sector)
         {
             if(v.task==Activity.ToField || v.task==Activity.Extract)
@@ -14,9 +30,50 @@ namespace Gex.Universe
             int destination=v.task==Activity.ToPickup ? v.pickup : v.goal;
             if(destination<0) { sector=v.sector; return v.pos; }
             var site=sites[destination]; sector=site.sector;
+            return Berth(v,site);
+        }
+
+        static Place Berth(Vessel v,Station site)
+        {
             double a=v.id*2.39996323;
-            float radius=site.id<Atlas.Count ? 192 : 113;
+            float radius=site.id<Atlas.Count ? 215 : 151;
             return site.pos+new Place((float)Math.Sin(a)*radius,23*(v.id%5-2),(float)Math.Cos(a)*radius);
+        }
+
+        // Move along a tangent for one leg when a straight segment would cut through
+        // a station. The simulation owns the detour, so the map and cockpit stay in sync.
+        bool Detour(Vessel v,Place forward,float meters,int speed)
+        {
+            float nearest=Math.Min(meters,speed+185);
+            Place away=default,radial=default;
+            float clearance=0;
+            foreach(var s in LocalStations(v.sector))
+            {
+                var offset=s.pos-v.pos;
+                float ahead=Place.Dot(offset,forward);
+                if(ahead<=0 || ahead>=nearest)continue;
+                var side=forward*ahead-offset;
+                float limit=(s.id<Atlas.Count ? 152 : 101)+(v.Plan.size=="XL"?35:v.Plan.size=="L"?21:10);
+                if(Place.Dot(side,side)>=limit*limit)continue;
+                nearest=ahead; clearance=limit; away=side; radial=offset;
+            }
+            if(clearance==0)return false;
+            float r=radial.Length;
+            var toward=radial.Unit;
+            var lateral=away-toward*Place.Dot(away,toward);
+            if(Place.Dot(lateral,lateral)<.0001f)
+            {
+                var basis=Math.Abs(toward.y)<.9f ? new Place(0,1,0) : new Place(1,0,0);
+                lateral=basis-toward*Place.Dot(basis,toward);
+            }
+            float sin=Math.Min(1,clearance/Math.Max(1,r));
+            float cos=(float)Math.Sqrt(Math.Max(0,1-sin*sin));
+            var dir=toward*cos+lateral.Unit*sin;
+            // Do not overshoot a nearby berth when a fast liner is rounding a dock.
+            float step=Math.Min(speed,Math.Min(r*cos+clearance*.67f,Math.Max(20,meters*.84f)));
+            v.facing=dir; v.pos+=dir*step;
+            v.miles+=(int)step;
+            return true;
         }
 
         bool Move(Vessel v,Person p)
@@ -30,9 +87,10 @@ namespace Gex.Universe
             int speed=Math.Max(35,v.Plan.speed*(80+p.skill/3)/100);
             if(v.health<50) speed=speed*2/3;
             if(v.sector==storm) speed=speed*3/4;
+            v.dock=-1;
+            if(meters>1 && Detour(v,delta.Unit,meters,speed)) return false;
             v.miles+=(int)Math.Min(meters,speed);
             if(meters>.001f) v.facing=delta.Unit;
-            v.dock=-1;
             if(meters>speed)
             {
                 v.pos+=v.facing*speed;
@@ -141,6 +199,17 @@ namespace Gex.Universe
             {
                 case Activity.Idle:
                 case Activity.Standby:
+                    if(v.rendezvous>0)
+                    {
+                        if(v.dock!=v.rendezvous-1)
+                        {
+                            v.goal=v.rendezvous-1;
+                            v.task=Activity.Returning; p.plan=Intention.Travel;
+                            return;
+                        }
+                        v.rendezvous=0;
+                        News(v.CallSign+" · у причала "+sites[v.dock].name,v.sector,v.dock,p.id,2);
+                    }
                     if(v.hold) { v.task=Activity.Standby; return; }
                     if(Retire(v,p)) return;
                     if(v.health<50 && v.dock>=0) { v.task=Activity.Refitting; return; }
@@ -201,8 +270,24 @@ namespace Gex.Universe
             if(v.owner!=Player || !v.Active) return Say("Недоступный корабль");
             if(!hold && v.captain<0) return Say("Назначь капитана");
             v.hold=hold; v.restrictSector=sector; v.restrictGood=good;
+            if(!hold) v.rendezvous=0;
             if(v.task==Activity.Standby && !hold) { v.task=Activity.Idle; v.wait=0; }
             return Say(hold ? "Пауза после текущего рейса" : "Приказ получен · "+v.CallSign,true);
+        }
+
+        public bool Recall(int shipId,int destination)
+        {
+            if((uint)shipId>=ships.Count || shipId==personalShip || (uint)destination>=sites.Count)
+                return Say("Выбери другой корабль и док");
+            var v=ships[shipId];
+            if(!v.Active || v.owner!=Player || v.captain<0 || v.fittings[Engine]==0)
+                return Say("Для возврата нужны капитан и двигатель");
+            v.hold=true;
+            v.rendezvous=destination+1;
+            // Do not steal goods from the consignee. Finish any paid trip and then come home.
+            if(v.task==Activity.Returning && v.passenger<0) v.goal=destination;
+            if(v.task==Activity.Standby || v.task==Activity.Idle)v.wait=0;
+            return Say(v.CallSign+" · возврат к доку "+sites[destination].name,true);
         }
 
         public bool TakeHelm(int id)
@@ -219,9 +304,13 @@ namespace Gex.Universe
                 next.captain=-1;
                 SignOn(old,officer);
             }
-            old.hold=true; old.task=Activity.Standby; old.last=old.pos;
+            old.hold=true; old.task=Activity.Standby; old.rendezvous=next.rendezvous=0;
+            var berth=Berth(old,sites[dock]);
+            if((berth-old.pos).Length<80) berth=sites[dock].pos*2-berth;
+            var playerPosition=old.pos;
+            old.last=old.pos=berth;
             next.task=Activity.Idle; next.hold=true;
-            next.pos=next.last=old.pos;
+            next.pos=next.last=playerPosition;
             personalShip=id;
             return Say("Управление принято · "+next.Plan.name,true);
         }
