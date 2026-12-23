@@ -36,6 +36,8 @@ namespace Gex
                 ((flight.mode==Guidance.Highway || flight.mode==Guidance.Joining) && !Atlas.OnRing(flight.sector)) ||
                 (flight.approachRing && (flight.mode!=Guidance.Pilot || !Atlas.OnRing(target.sector))) ||
                 (target.kind==Landmark.Facility && ((uint)target.id>=world.sites.Count || world.sites[target.id].sector!=target.sector)) ||
+                (target.kind==Landmark.SurveyArea && ((uint)target.id>=world.bands.Count || world.bands[target.id].sector!=target.sector)) ||
+                (target.kind==Landmark.Beacon && !world.beacons.Exists(b=>b.id==target.id && b.sector==target.sector)) ||
                 (target.kind==Landmark.Resource && ((uint)target.id>=world.fields.Count || world.fields[target.id].sector!=target.sector)) ||
                 (target.kind==Landmark.Ship && (uint)target.id>=world.ships.Count) ||
                 pendingBerth<0 || pendingBerth>world.sites.Count ||

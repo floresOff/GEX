@@ -132,11 +132,11 @@ static class Scenarios
         Check(mine.TakeHelm(vessel.id) && vessel.fittings[Probe]==1 && vessel.fuel==vessel.Plan.tank/2,"commissioning and first fill");
         Check(mine.LoadModule(Probe,false),"detach thermal probe");
         mine.Undock();
-        seam=mine.fields.First(f=>f.good==Oil && f.sector==vessel.sector);
-        vessel.pos=seam.pos;
+        seam=mine.fields.First(f=>f.good==Oil && f.reserve>f.claimed);
+        vessel.sector=seam.sector;vessel.pos=seam.pos;
         Check(!mine.Mine(seam.id),"probe is required");
         Visit(mine,yard);Check(mine.LoadModule(Probe,true),"fit thermal probe");
-        mine.Undock();vessel.pos=seam.pos;
+        mine.Undock();vessel.sector=seam.sector;vessel.pos=seam.pos;
         Check(mine.Mine(seam.id) && mine.cargo[Oil]==5,"probe harvest");
         mine.Advance(240);mine.Validate();
         Check(mine.ledger.made[Distillate]>0 && mine.ledger.made[Fuel]>0 && mine.ledger.made[Probe]>0 &&
@@ -176,6 +176,59 @@ static class Scenarios
         Console.WriteLine("OK 1352 complete itineraries with ship size, threat and geometry");
     }
 
+    static void CheckSurveys()
+    {
+        int totals=0,under=0,over=0;
+        for(int i=1;i<=16;i++)
+        {
+            var a=World.Graduate("Ада Рид","Полярная",0,i%Atlas.Nations,5,12997*i);
+            var b=World.Found(12997*i);
+            a.Validate();b.Validate();
+            Check(a.sunlight.SequenceEqual(b.sunlight) && a.fields.Count==b.fields.Count,"seeded star radiation");
+            Check(a.sunlight.Min()<60 && a.sunlight.Max()>180,"light extremes");
+            Check(a.fields.Any(q=>q.good==Oil) && a.fields.Any(q=>q.good==Gas),"shale and nebulae");
+            foreach(var d in a.fields)
+            {
+                var other=b.fields[d.id];
+                Check(d.good==other.good && d.capacity==other.capacity && (d.pos-other.pos).Length<.01f,"seeded pocket");
+                foreach(var site in a.LocalStations(d.sector))
+                    Check((site.pos-d.pos).Length>215,"accessible formation "+i+" / "+d.id);
+                if(d.grade==1)under++;
+                if(d.grade==5)over++;
+                totals++;
+            }
+        }
+        Check(under>0 && over>0,"variable yield");
+        var w=World.Graduate("Ада Рид","Полярная",0,0,5,71);
+        var ship=w.Flagship;
+        var field=w.fields.First(d=>Solid(d.good) && !d.Known(World.Player));
+        w.Undock();
+        ship.sector=field.sector;ship.pos=field.pos;
+        Check(w.Pulse() && field.Known(World.Player) && !w.Pulse(),"active sensor sweep and cooldown");
+        long devices=w.Inventory(Survey);
+        Check(w.ToggleBeacon() && w.beacons.Count==1 && w.Covered(field) && w.Inventory(Survey)==devices,"deploy");
+        Check(w.ToggleBeacon() && w.beacons.Count==0 && w.surveyRack==1 && w.Inventory(Survey)==devices,"recover");
+        var point=field.pos;
+        field.reserve=1;
+        Check(w.Mine(field.id) && !w.Mine(field.id) && field.respawnAt>w.tick && field.reserve==0 && !field.Known(World.Player),"dry pocket");
+        int delay=field.respawnAt-w.tick;
+        w.Validate();
+        w.Advance(delay-1);
+        Check(field.reserve==0 && field.cycle==0,"no continuous refill");
+        var preview=JsonSerializer.Deserialize<World>(JsonSerializer.Serialize(w,Fields),Fields);
+        preview.Step();
+        ship.pos=preview.fields[field.id].pos;
+        Check(w.ToggleBeacon(),"place survey probe in the new region");
+        ship.pos=new Place(0,2000,0);
+        w.Step();
+        Check(field.cycle==1 && field.reserve==field.capacity && (point-field.pos).Length>60 &&
+            (preview.fields[field.id].pos-field.pos).Length<.01f,"new coordinates in the same band");
+        Check(w.Covered(field) && field.Known(World.Player),"persistent probe reports respawn");
+        Check(w.Inventory(Survey)==w.Expected(Survey) && w.ledger.made[Survey]>0,"probe stock includes factory output");
+        w.Validate();preview.Validate();
+        Console.WriteLine($"OK 16 surveyed galaxies, {totals} pockets, probe recovery, deterministic depletion, relocation and rediscovery");
+    }
+
     public static void CheckAll()
     {
         for(int p=0;p<Atlas.Count;p++)
@@ -195,6 +248,7 @@ static class Scenarios
         CheckGraduation();
         CheckFuel();
         CheckNavigation();
+        CheckSurveys();
         CheckPassages();
         var w=World.Found();
         w.Validate();

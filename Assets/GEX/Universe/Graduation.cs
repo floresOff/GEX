@@ -83,6 +83,10 @@ namespace Gex.Universe
             var mill=w.sites.Find(s=>s.sector==sector && Uses(s,field.good));
             if(mill==null || w.Demand(mill,field.good)<8)
                 throw new InvalidOperationException("Нет местной заявки для выпускника");
+            // The home academy shares the coordinates of the first contract and one survey buoy.
+            field.spotted|=1<<Player;
+            w.surveyRack=1;
+            w.ledger.opening[Survey]++;
             w.Advertise(mill,field.good,8);
             w.News("Выпуск из лётной академии · "+identity.name+". Основана компания «"+identity.company+"».",sector,city);
             w.News(parent.name+" передал тебе свой «Сокол».",sector,city,parent.id,3);

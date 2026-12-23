@@ -8,7 +8,8 @@ namespace Gex
     public sealed partial class NavigationUI
     {
         readonly List<Destination>[] routes=new List<Destination>[Size];
-        int offset,sectorOffset,localVersion=-1,layer;
+        int offset,sectorOffset,localVersion=-1,layer,resourceVersion=-1;
+        Gex.Universe.World atlasWorld;
         const int VisibleSectors=8;
         int SeenSector=-1;
         public void FocusList(int s)
@@ -38,18 +39,21 @@ namespace Gex
 
         List<Destination> Local(int sector)
         {
-            if(localVersion!=game.world.sites.Count)
+            if(atlasWorld!=game.world || resourceVersion!=game.world.chartRevision || localVersion!=game.world.sites.Count)
             {
                 for(int s=0;s<Size;s++)
                 {
                     var items=routes[s]??=new List<Destination>();
                     items.Clear();
                     items.Add(Destination.For(game.world.sites[s]));
-                    foreach(var d in game.world.fields)if(d.sector==s)items.Add(Destination.For(d));
+                    foreach(var d in game.world.Deposits(s))if(d.Known(Atlas.Player))items.Add(Destination.For(d));
+                    foreach(var band in game.world.bands)if(band.sector==s)items.Add(Destination.For(band));
+                    foreach(var probe in game.world.beacons)if(probe.sector==s)items.Add(Destination.For(probe));
                     for(int i=0;i<Atlas.Links[s].Length;i++)items.Add(Destination.GateAt(s,i));
                     foreach(var site in game.world.sites)
                         if(site.sector==s && site.id>=Size) items.Add(Destination.For(site));
                 }
+                atlasWorld=game.world;resourceVersion=game.world.chartRevision;
                 localVersion=game.world.sites.Count;
             }
             return routes[sector];
@@ -82,6 +86,7 @@ namespace Gex
                 Text(w/2,ActionTop+25,action,17,QuickAction()?ink:cyan,TextAnchor.MiddleCenter,330);
             }
             if(game.help || game.InPort || game.focused) return;
+            SurveyHud();
             foreach(var s in wld.sites)
             {
                 if(s.sector!=ship.sector || (ship.target.IsStation && ship.target.sector==s.sector &&
@@ -97,7 +102,7 @@ namespace Gex
             foreach(var v in wld.ships)
             {
                 if(!v.Active || v.id==wld.personalShip || v.sector!=ship.sector || v.dock>=0)continue;
-                var point=game.View.WorldToViewportPoint(Vector3.Lerp(v.last.Vector(),v.pos.Vector(),game.fraction));
+                var point=game.View.WorldToViewportPoint(v.Sample(game.fraction).Vector());
                 if(point.z<=0 || point.z>1350 || point.x<.07f || point.x>.93f || point.y<.23f || point.y>.8f)continue;
                 var p=new Vector2(point.x*w,(1-point.y)*h);
                 var color=v.owner==Atlas.Player?mint:Fade(cyan,.68f);
@@ -127,7 +132,7 @@ namespace Gex
                 foreach(var v in game.world.ships)
                 {
                     if(!v.Active || v.id==game.world.personalShip)continue;
-                    float dist=(mouse-World(v.sector,v.pos.Vector())).magnitude;
+                    float dist=(mouse-World(v.sector,v.Sample(game.fraction).Vector())).magnitude;
                     if(dist>=radius)continue;
                     found=true;target=Destination.For(v);radius=dist;
                 }
@@ -138,9 +143,9 @@ namespace Gex
         {
             if(mouse.y<70 && mouse.x>w-226){game.Map(false);return;}
             if(mouse.y<72 || mouse.y>h-50)return;
-            if(mouse.y>=81 && mouse.y<118 && mouse.x>=Side+16 && mouse.x<Side+334)
+            if(mouse.y>=81 && mouse.y<118 && mouse.x>=Side+16 && mouse.x<Side+16+Layers.Length*106)
             {
-                layer=Mathf.Clamp((int)((mouse.x-Side-16)/106),0,2);
+                layer=Mathf.Clamp((int)((mouse.x-Side-16)/106),0,Layers.Length-1);
                 return;
             }
             if(mouse.x>=w-167 && mouse.x<=w-14 && mouse.y>=81 && mouse.y<118)
@@ -205,6 +210,8 @@ namespace Gex
             var me=World(ship.sector,ship.position);
             Circle(me,OverviewChart?10:13,Fade(cyan,.9f));
             Arrow(me,new Vector2(ship.Forward.x,-ship.Forward.z),OverviewChart?6:8,white);
+            if(!OverviewChart && layer==3 && !NearestMarker(out _) && (ship.target.kind==Landmark.Resource ||
+                ship.target.kind==Landmark.SurveyArea || ship.target.kind==Landmark.Beacon))ResourceInfo(ship.target);
             ChartNavigation(hover);
             ChartSidebar();
         }
@@ -257,6 +264,19 @@ namespace Gex
             else Text(Side/2,h-84,"О СЕКТОРЕ",15,cyan,TextAnchor.MiddleCenter);
             Box(0,h-50,w,50,ink);
             Text(22,h-25,"ЛКМ   Выбор / сдвиг       ПКМ   Лететь       Колесо   Масштаб       Home   Обзор",16,dim,TextAnchor.MiddleLeft,735);
+            if(layer==3)
+            {
+                Text(w-577,h-25,"Твёрдые",15,solidColor);
+                Text(w-439,h-25,"Газ",15,gasColor);
+                Text(w-357,h-25,"Смешанная зона",15,overlapColor);
+                Text(w-146,h-25,"Зонд",15,mint);
+                return;
+            }
+            if(layer==4)
+            {
+                Text(w-30,h-25,"Свет звезды   /   100% — базовая выработка энергоячеек",15,amber,RightAlign);
+                return;
+            }
             Box(w-639,h-26,29,2,dim);Text(w-598,h-25,"Переход",15,white);
             Box(w-483,h-27,32,4,cyan);Text(w-441,h-25,"Великое кольцо  /  F",15,white);
             Box(w-227,h-26,32,3,amber);Text(w-183,h-25,"Маршрут",15,white);

@@ -1,6 +1,6 @@
 Shader "GEX/DeepSpace"
 {
-    Properties { _Tint("Sector",Color)=(0.2,0.7,1,1) _Index("Seed",Float)=0 _PortView("Hangar",Float)=0 }
+    Properties { _Tint("Sector",Color)=(0.2,0.7,1,1) _Index("Seed",Float)=0 _PortView("Hangar",Float)=0 _Solar("Starlight",Float)=1 }
     SubShader
     {
         Tags {"Queue"="Background" "RenderType"="Background"}
@@ -12,7 +12,7 @@ Shader "GEX/DeepSpace"
             #pragma fragment frag
             #include "UnityCG.cginc"
             float4 _Tint;
-            float _Index, _PortView;
+            float _Index, _PortView, _Solar;
             struct V { float4 pos:SV_POSITION; float3 ray:TEXCOORD0; };
             V vert(float4 p:POSITION)
             {
@@ -56,7 +56,10 @@ Shader "GEX/DeepSpace"
                     lerp(float3(.55,.74,1),float3(1,.8,.55),fog);
                 float3 light=normalize(float3(-.72,.34,.8));
                 float sun=length(d-light);
-                c+=float3(1,.71,.39)*(.025/(.008+sun*sun)+7*smoothstep(.021,.017,sun));
+                float intensity=clamp(_Solar,.18,2.4);
+                float disc=.019*sqrt(intensity);
+                float3 stellar=lerp(float3(1,.55,.24),float3(.78,.89,1),saturate((intensity-.5)*.64));
+                c+=stellar*(.024*intensity/(.008+sun*sun)+7*smoothstep(disc+.002,disc-.002,sun));
                 // The same orbits are visible from the city windows and on departure.
                 float seed=_Index*2.399963;
                 float3 planet=normalize(float3(sin(seed+.57),.22+.25*sin(seed*1.74),cos(seed+.57)));
@@ -104,7 +107,7 @@ Shader "GEX/DeepSpace"
                             float bands=noise(float3(u*26+2*land,_Index,u*8));
                             ground=lerp(tint*.19,.28+.56*tint,bands+.14*sin(120*u+land*8));
                         }
-                        c=float3(.003,.007,.018)+ground*(.027+diffuse*.81);
+                        c=float3(.003,.007,.018)+ground*(.027+diffuse*.81*sqrt(intensity));
                         if(!gas && land>.495)
                         {
                             float towns=smoothstep(.58,.68,noise(n*27))*stars(n*180,.68);

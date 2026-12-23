@@ -91,6 +91,8 @@ namespace Gex
             foreach(var obj in facilities.Values) if(obj)Destroy(obj);
             craft.Clear(); fitted.Clear(); facilities.Clear(); seenTick=-1;
             Show(game.flight.sector);
+            RefreshTerrain();
+            UpdateSun();
         }
 
         public void Harvest(Deposit d,Vector3 origin)

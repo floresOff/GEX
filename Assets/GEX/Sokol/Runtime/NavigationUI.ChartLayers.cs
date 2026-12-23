@@ -6,10 +6,12 @@ namespace Gex
 {
     public sealed partial class NavigationUI
     {
-        static readonly string[] Layers={"Границы","Риск","Рынок"};
+        static readonly string[] Layers={"Границы","Риск","Рынок","Сырьё","Свет"};
         readonly int[] distressed=new int[Size], countSites=new int[Size];
         Color Shade(int s)
         {
+            if(layer==3)return ZoneColor(distribution[s]);
+            if(layer==4)return Color.Lerp(new Color32(106,122,211,255),new Color32(255,195,75,255),sim.EffectiveLight(s)/213f);
             if(layer==1)return Color.Lerp(mint,bad,Mathf.Clamp01((sim.danger[s]-sim.protection[s]*.5f)/65f));
             if(layer==2)return Color.Lerp(mint,amber,Mathf.Clamp01(2f*distressed[s]/Mathf.Max(1,countSites[s])));
             return Colors[s];
@@ -18,6 +20,7 @@ namespace Gex
 
         void ChartSurface(int hover)
         {
+            PrepareGrid();
             Box(0,0,w,h,new Color32(5,12,24,254));
             float step=unit;
             while(step>99)step*=.5f;
@@ -39,6 +42,7 @@ namespace Gex
                 float r=unit-2.2f;
                 GUI.color=Fade(color,s==hover?.43f:s==ship.sector?.33f:.2f);
                 GUI.DrawTexture(new Rect(center.x-r,center.y-r,r*2,r*2),tile);
+                if(!OverviewChart && (layer==3 || zoom>=3.3f && layer==0))ResourceGrid(s);
                 for(int i=0;i<6;i++) Line(center+Vertex(i)*r,center+Vertex(i+1)*r,
                     selected?amber:s==hover?white:Fade(color,.73f),selected?2.4f:1.55f);
             }
@@ -96,6 +100,8 @@ namespace Gex
 
         string SectorCaption(int s)
         {
+            if(layer==3)return distribution[s] switch {1=>"Твёрдые",2=>"Газ",3=>"Смеш.",_=>"—"};
+            if(layer==4)return (sim.storm==s?"БУРЯ ":"☼ ")+sim.EffectiveLight(s)+"%";
             if(layer==1)return (sim.storm==s?"БУРЯ · ":"РИСК ")+Mathf.Max(0,sim.danger[s]-sim.protection[s]/2);
             if(layer==2)return "Спрос "+distressed[s]+"/"+countSites[s];
             return Atlas.States[Atlas.Rulers[s]];
@@ -117,27 +123,29 @@ namespace Gex
                 Box(tx-width*.5f,y-10,width,20,Fade(ink,.88f));
                 Text(tx,y,Names[s],font,s==ship.target.sector?amber:white,Center,width);
                 string label=SectorCaption(s);
-                float span=Measure(label,13);
+                int captionSize=layer==4 && unit>55?15:13;
+                float span=Measure(label,captionSize);
                 float by=c.y-unit*.46f;
                 if(layer==0)c.x+=unit*(s switch { 13=>.348f,6 or 10=>-.33f,0=>.26f,8=>.32f,_=>0 });
-                color=Color.Lerp(color,white,.28f);
+                color=Color.Lerp(color,white,layer==4?.59f:.32f);
                 bool badge=capital && layer==0;
-                Box(c.x-span*.5f-(badge?16:5),by-8,span+(badge?21:10),16,Fade(ink,.9f));
+                Box(c.x-span*.5f-(badge?16:5),by-10,span+(badge?21:10),20,Fade(ink,.93f));
                 if(badge)
                 {
                     var p=new Vector2(c.x-span*.5f-8,by);
                     Circle(p,5.2f,color,6,1.4f);Box(p.x-1.6f,p.y-1.6f,3.2f,3.2f,color);
                 }
-                Text(c.x,by,label,13,color,Center,unit*1.45f);
+                Text(c.x,by,label,captionSize,color,Center,unit*1.45f);
             }
         }
 
         void DetailLayer()
         {
+            ResetChartLabels();
             foreach(var v in sim.ships)
             {
                 if(!v.Active || v.id==sim.personalShip || (zoom<3.3f && v.owner!=Atlas.Player))continue;
-                var p=World(v.sector,Vector3.Lerp(v.last.Vector(),v.pos.Vector(),game.fraction));
+                var p=World(v.sector,v.Sample(game.fraction).Vector());
                 if(Offscreen(p,10))continue;
                 var color=v.owner==Atlas.Player?mint:Fade(Factions[v.owner],.89f);
                 if(zoom<4.2f)Box(p.x-1.6f,p.y-1.6f,3.2f,3.2f,color);
@@ -147,6 +155,7 @@ namespace Gex
             {
                 var center=Project(Hex[s]);
                 if(Offscreen(center,unit))continue;
+                labelSpace.Add(new Rect(center.x-unit*.69f,center.y+unit*.72f-32,unit*1.38f,46));
                 Text(center.x,center.y+unit*.72f,Names[s].ToUpperInvariant(),20,white,Center,unit*1.38f);
                 Text(center.x,center.y+unit*.72f-22,SectorCaption(s),14,Shade(s),Center);
                 foreach(var d in Local(s))
@@ -155,6 +164,7 @@ namespace Gex
                     if(Offscreen(p,15))continue;
                     bool selected=Same(d,ship.target);
                     if(d.kind==Landmark.Facility && zoom<2.1f && !selected) continue;
+                    ReserveSymbol(p,11);
                     if(d.IsGate)Circle(p,6,Atlas.RingEdge(s,d.Other)?cyan:dim,8,2);
                     else if(d.IsStation)
                     {
@@ -163,10 +173,12 @@ namespace Gex
                         Circle(p,d.kind==Landmark.Port?7:5,col,6,1.6f);
                         Box(p.x-1.6f,p.y-1.6f,3.2f,3.2f,col);
                     }
-                    else Circle(p,4,Fade(dim,.88f),4,1.4f);
-                    if(zoom>7.5f && (d.IsStation || d.IsGate)) Text(p.x+12,p.y,d.Title,14,white,Left,222);
+                    else BodyIcon(d,p,selected);
+                    if((zoom>7.5f || selected) && (d.IsStation || d.IsGate))
+                        chartTags.Add((p,d.Title,selected?amber:white,selected?0:layer==3?2:1));
                 }
             }
+            DrawChartLabels();
         }
 
         void ChartNavigation(int hover)
@@ -184,6 +196,7 @@ namespace Gex
             {
                 float x=Mathf.Clamp(mouse.x+14,Side+7,w-292),y=Mathf.Clamp(mouse.y-41,124,h-86);
                 Box(x,y,282,32,ink); Text(x+9,y+16,item.Title,16,amber,Left,268);
+                if(item.kind==Landmark.Resource || item.kind==Landmark.Beacon || item.kind==Landmark.SurveyArea)ResourceInfo(item);
             }
             else if(hover>=0 && OverviewChart)
             {
@@ -193,6 +206,8 @@ namespace Gex
                 Box(x,y,307,98,paper);Box(x,y,3,98,Colors[i]);
                 Text(x+14,y+20,Names[i]+"   /   "+Atlas.States[Atlas.Rulers[i]],17,white,Left,280);
                 string location=Gex.Universe.World.IsCapital(i)?"Столица · "+Atlas.Harbors[i]:Atlas.Ports[i];
+                if(layer==4)location="Звезда "+sim.sunlight[i]+"%  ·  Сейчас "+sim.EffectiveLight(i)+"%";
+                if(layer==3)location=distribution[i]==0?"Нет поясов":"Приблизь карту для разведки";
                 Text(x+14,y+48,location,15,Colors[i],Left,275);
                 Text(x+14,y+76,$"Врата {Atlas.Links[i].Length}    •    Станции {countSites[i]}    •    Путь {Atlas.Distance(ship.sector,i)}",14,dim,Left,279);
             }

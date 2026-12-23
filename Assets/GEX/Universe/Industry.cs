@@ -9,15 +9,15 @@ namespace Gex.Universe
         public const int Cell=0, Ore=1, Ice=2, Crystal=3, Gas=4, Metal=5, Water=6, Polymer=7,
             Chip=8, Food=9, Medicine=10, Frame=11, Logic=12, Kit=13, Engine=14, Shield=15,
             Gun=16, Turret=17, Launcher=18, Missile=19, Drill=20, Intake=21, Probe=22,
-            Oil=23, Distillate=24, Fuel=25, Count=26;
+            Oil=23, Distillate=24, Fuel=25, Survey=26, Count=27;
         public static readonly string[] Name = { "Энергоячейки", "Руда", "Лёд", "Кристаллы", "Газ",
             "Сплавы", "Вода", "Полимеры", "Микросхемы", "Провизия", "Медикаменты", "Секции корпуса",
             "Автоматика", "Стройкомплекты", "Двигатели", "Генераторы щита", "Курсовые пушки",
             "Турели", "Пусковые блоки", "Ракеты", "Буры", "Газосборники", "Термозонды",
-            "Астероидная нефть", "Дистиллят", "Топливо" };
-        public static readonly int[] Price = { 12,25,18,37,29, 82,35,85,110,62,165, 365,410,590,1150,1440,1080,1780,1360,135,890,930,1120,28,54,8 };
-        public static readonly int[] Size = { 1,1,1,1,1, 1,1,1,1,1,1, 3,2,4,4,3,3,5,4,1,3,3,3,1,1,1 };
-        public static readonly int[] Reserve = { 110,64,48,48,64, 48,50,45,36,45,24, 21,18,12,10,8,8,5,5,22,4,4,5,84,76,290 };
+            "Астероидная нефть", "Дистиллят", "Топливо", "Ресурсные зонды" };
+        public static readonly int[] Price = { 12,25,18,37,29, 82,35,85,110,62,165, 365,410,590,1150,1440,1080,1780,1360,135,890,930,1120,28,54,8,90 };
+        public static readonly int[] Size = { 1,1,1,1,1, 1,1,1,1,1,1, 3,2,4,4,3,3,5,4,1,3,3,3,1,1,1,1 };
+        public static readonly int[] Reserve = { 110,64,48,48,64, 48,50,45,36,45,24, 21,18,12,10,8,8,5,5,22,4,4,5,84,76,290,15 };
         public static bool Raw(int g) => Solid(g) || g==Gas || g==Oil;
         public static bool Solid(int g) => g>=Ore && g<=Crystal;
         public static bool Hardware(int g)=>g>=Engine && g<=Probe;
@@ -117,7 +117,8 @@ namespace Gex.Universe
             new("Горное оборудование", 2,
                 new Recipe(Goods.Drill, 2, 22, A(Goods.Metal,8), A(Goods.Logic), A(Goods.Cell,4)),
                 new Recipe(Goods.Intake, 2, 22, A(Goods.Polymer,7), A(Goods.Metal,3), A(Goods.Logic), A(Goods.Cell,4)),
-                new Recipe(Goods.Probe, 2, 23, A(Goods.Metal,6), A(Goods.Polymer,4), A(Goods.Logic), A(Goods.Cell,6))),
+                new Recipe(Goods.Probe, 2, 23, A(Goods.Metal,6), A(Goods.Polymer,4), A(Goods.Logic), A(Goods.Cell,6)),
+                new Recipe(Goods.Survey, 4, 16, A(Goods.Metal), A(Goods.Chip), A(Goods.Cell,3))),
             new("Перегонный завод", 2,
                 new Recipe(Goods.Distillate, 5, 11, A(Goods.Oil,6), A(Goods.Cell,2))),
             new("Топливный синтез", 2,

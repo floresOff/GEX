@@ -46,6 +46,7 @@ namespace Gex
             owned.Add(skyMat);
             dome.GetComponent<Renderer>().sharedMaterial=skyMat;
             Palette(baseMat);
+            CacheSuns();
             Show(game.flight.sector);
         }
         Mesh Shape(PrimitiveType type)
@@ -156,15 +157,6 @@ namespace Gex
             }
             var rng=new System.Random(137*s+83);
             float Range(float a,float b)=>Mathf.Lerp(a,b,(float)rng.NextDouble());
-            for(int i=0;i<110;i++)
-            {
-                var p=Belt[s]+new Vector3(Range(-720,720),Range(-245,245),Range(-670,670));
-                float a=Range(7,51);
-                if(Atlas.OnRing(s) && (Lane(s,Nearest(s,p))-p).magnitude<160)continue;
-                for(int j=0;j<3;j++)
-                    Part(rock,p+Vector3.up*j*a*.2f,new Vector3(a*1.4f,a*.82f,a),Quaternion.Euler(Range(0,180),Range(0,180),Range(0,180)));
-            }
-            Deposits(s);
             for(int i=0;i<630;i++)
             {
                 var pos=new Vector3(Range(-1650,1650),Range(-555,555),Range(-1650,1650));
@@ -180,10 +172,14 @@ namespace Gex
             active=s; regions[s].SetActive(true);
             seenTick=-1;
             skyMat.SetColor("_Tint",Colors[s]);skyMat.SetFloat("_Index",s);
+            UpdateSun();
+            RefreshTerrain();
         }
         public void Follow(Vector3 eye,float clock)
         {
             sky.position=eye;
+            UpdateSun();
+            RefreshTerrain();
             Synchronize();
         }
         void OnDestroy(){foreach(var o in owned)if(o)Destroy(o);}

@@ -6,13 +6,6 @@ namespace Gex.Universe
 {
     public sealed partial class World
     {
-        public static int Replenishment(Deposit field)
-        {
-            // Different orbits intercept different streams of ice and ejecta. Only unclaimed raw deposits replenish.
-            int baseline=field.good==Oil ? 5 : field.good==Ore ? 6 : field.good==Ice ? 5 : field.good==Gas ? 3 : 2;
-            return baseline+field.sector%3;
-        }
-
         public void Advance(int seconds)
         {
             for(int i=0;i<seconds;i++) Step();
@@ -21,12 +14,7 @@ namespace Gex.Universe
         public void Step()
         {
             tick++;
-            if(tick%10==0)
-            {
-                // A slow influx of unprocessed material into the belt. Only extraction creates cargo.
-                foreach(var field in fields)
-                    field.reserve=Math.Min(field.capacity,field.reserve+Replenishment(field));
-            }
+            Prospecting();
             Climate();
             Society();
             foreach(var s in sites) Industry(s);
@@ -50,7 +38,7 @@ namespace Gex.Universe
 
         public long Inventory(int g)
         {
-            long total=cargo[g];
+            long total=cargo[g]+(g==Survey?surveyRack+beacons.Count:0);
             foreach(var s in sites) total+=s.stock[g]+s.buildStock[g];
             foreach(var v in ships) total+=v.fittings[g]+(v.goods==g ? v.load : 0)+(g==Fuel?v.fuel:0);
             return total;
@@ -59,17 +47,18 @@ namespace Gex.Universe
             ledger.used[g]-ledger.installed[g]-ledger.construction[g]-ledger.losses[g];
 
         // Reconstruct obligations from the underlying jobs rather than trusting cached totals in a save.
+        void Require(bool ok,string detail)
+        {
+            if(!ok) throw new InvalidOperationException("GEX t="+tick+" · "+detail);
+        }
         public void Validate()
         {
-            void Require(bool ok,string detail)
-            {
-                if(!ok) throw new InvalidOperationException("GEX t="+tick+" · "+detail);
-            }
             Require(version==Format && tick>=0 && random!=0,"save header");
             Require(sites.Count>=Atlas.Count && sites.Count<=Atlas.Count*20 && ships.Count>0,"world size");
             Require(bank.Length==Player+1 && people.Count>0 && treaties.Count==Atlas.Nations*(Atlas.Nations-1)/2,"polities");
             Require(personalShip>=0 && personalShip<ships.Count && Flagship.owner==Player && Flagship.captain<0,"flagship");
             Require(danger.Length==Atlas.Count && protection.Length==Atlas.Count,"sector data");
+            ValidateBelts();
             for(int s=0;s<Atlas.Count;s++)Require(sites[s].sector==s,"missing main port");
             if(pilot!=null)
             {
@@ -130,6 +119,7 @@ namespace Gex.Universe
                 Require(ships[v.id]==v && (uint)v.sector<Atlas.Count && v.load>=0 && v.load<=v.quantity &&
                     (uint)v.home<sites.Count && (uint)v.hull<Plans.Ships.Length && v.owner>=0 && v.owner<=Player,"vessel");
                 Require(v.rendezvous>=0 && v.rendezvous<=sites.Count && (v.rendezvous==0 || (v.owner==Player && v.hold && v.captain>=0)),"return order");
+                Require(v.task!=Activity.Scout || ((uint)v.prospect<bands.Count && v.goods<0 && v.load==0),"scout");
                 Require(v.route!=null && v.route.path!=null && v.route.path.Length<=Atlas.Count &&
                     (v.route.path.Length==0 || (uint)v.route.cursor<v.route.path.Length) && (v.rail==0 ||
                     (v.route.Direction==v.rail && v.laneT>=0 && v.laneT<=1 && v.route.path[v.route.cursor]==v.sector)) &&

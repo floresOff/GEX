@@ -85,7 +85,7 @@ namespace Gex
             Head(40,181,"Секторы",278,Size.ToString());
             ListArea(2,30,215,299,End-279,46,Size,(i,y)=>
             {
-                Row(30,y,299,46,sector==i,()=>{sector=selected=i;scroll[0]=0;},Colors[i]);
+                Row(30,y,299,46,sector==i,()=>{sector=selected=i;scroll[0]=scroll[3]=0;},Colors[i]);
                 Text(45,y+22,Code(i),14,Colors[i]);
                 Text(79,y+22,Names[i],17,white,Left,164);
                 if(Atlas.OnRing(i))Circle(new Vector2(253,y+22),5,cyan,10,1.8f);
@@ -120,17 +120,7 @@ namespace Gex
             Copy(r,239,319,Atlas.History[sector],16,5,white);
             PairLine(r,365,317,"Риск на пути",sim.danger[sector]+" / 100",amber);
             PairLine(r,395,317,"Патруль",sim.protection[sector].ToString(),mint);
-            Head(r,445,"Месторождения",317);
-            int row=0;
-            foreach(var f in sim.fields)
-            {
-                if(f.sector!=sector)continue;
-                float y=472+row++*45;
-                Text(r,y+14,f.good==Goods.Oil?"Нефть":Goods.Name[f.good],16,white,Left,112);
-                Text(r+179,y+14,(f.reserve-f.claimed).ToString("N0"),15,dim,RightAlign);
-                Gauge(r,y+31,181,(float)f.reserve/f.capacity,Colors[sector]);
-                Btn(r+195,y,122,"Лететь",()=>game.SetCourse(Destination.For(f)),false,38);
-            }
+            DistrictResources(r);
             Btn(r,End-55,317,"Выбрать участок",()=>Go(Page.Build));
         }
 
@@ -181,6 +171,15 @@ namespace Gex
                 float y=219+row++*54;
                 int legs=Atlas.Distance(ship.sector,f.sector);
                 Btn(r,y,317,Names[f.sector]+(legs==0?"   /   добыть здесь":"   /   добыть · "+legs+" пер."),()=>game.SetCourse(Destination.For(f)),legs==0);
+            }
+            if(row==0 && Goods.Raw(c.good))
+            {
+                ExplorationTargets(c.good);
+                if(exploration.Count>0)
+                {
+                    var band=exploration[0];
+                    Btn(r,219+row++*54,317,Names[band.sector]+"   /   разведать · N",()=>game.SetCourse(Destination.For(band)));
+                }
             }
             Sources(c.good,true);
             foreach(var s in stations)

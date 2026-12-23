@@ -414,8 +414,9 @@ namespace Gex
                     "Пробел     Огонь       V     Камера       СКМ     Обзор       F2     Настройки",
                     "1 / 2 / 3    Модули     R    Центр сектора      F5 / F9    Запись / загрузка",
                     "B   Мир    E   Док    K   К доку    J   Добыча    F12   Снимок",
-                    "F3    Экраны    F4    Приблизить    Home    Взгляд вперёд"};
-                for(int i=0;i<rows.Length;i++)Text(w/2-290,h/2-156+i*42,rows[i],17,white,TextAnchor.MiddleLeft,600);
+                    "F3    Экраны    F4    Приблизить    Home    Взгляд вперёд",
+                    "N    Сканер    P    Зонд / подбор    Y    Заправка и зарядка"};
+                for(int i=0;i<rows.Length;i++)Text(w/2-290,h/2-156+i*39,rows[i],17,white,TextAnchor.MiddleLeft,600);
             }
         }
     }

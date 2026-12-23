@@ -120,28 +120,32 @@ namespace Gex.Universe
             float best=0;
             int tool=v.Plan.duty switch { Duty.Gas=>Intake,Duty.Oil=>Probe,_=>Drill };
             if(v.fittings[tool]<1)return false;
+            var terrain=tool==Intake?BandType.Nebula:tool==Probe?BandType.Shale:BandType.Asteroids;
+            if((v.trips+v.id)%6==0 && Scout(v,captain,terrain))return true;
             foreach(var seam in fields)
             {
+                if(!seam.Known(v.owner))continue;
                 int g=seam.good;
                 if(tool!=(g==Gas ? Intake : g==Oil ? Probe : Drill) || (v.restrictGood>=0 && v.restrictGood!=g)) continue;
-                int available=Math.Min(v.Plan.space/Size[g],seam.reserve-seam.claimed);
+                int available=Math.Min(v.Plan.space/Size[g],seam.Free);
+                float yieldWeight=(.79f+.072f*seam.grade)*(v.owner==Player && Covered(seam)?1.8f:1f);
                 if(available<=0) continue;
                 foreach(var buyer in buyers[g])
                 {
                     if(!RouteAllowed(v,buyer.sector) || !Allowed(v.owner,buyer.owner,g)) continue;
                     int n=Math.Min(available,OpenDemand(buyer,g));
-                    if(n<1 || (n<10 && buyer.shortage!=g)) continue;
+                    if(n<1 || (n<10 && buyer.shortage!=g && n<available)) continue;
                     int bid=Quote(buyer,g,false,v.owner,n/2);
                     if(v.owner!=buyer.owner) n=(int)Math.Min(n,Available(buyer.owner)/bid);
                     if(n<=0) continue;
                     int d=Atlas.Distance(v.sector,seam.sector)+Atlas.Distance(seam.sector,buyer.sector);
-                    float score=(Priority(buyer,g,captain)+90+bid-Risk(v,captain,seam.sector))*(n+4)/(1+d*.65f);
+                    float score=(Priority(buyer,g,captain)+90+bid-Risk(v,captain,seam.sector))*(n+4)*yieldWeight/(1+d*.65f);
                     if(score<=best) continue;
                     best=score; units=n; source=seam; dst=buyer;
                     price=v.owner==buyer.owner ? 0 : bid*n;
                 }
             }
-            if(source==null) return false;
+            if(source==null)return Scout(v,captain,terrain);
             v.goods=source.good; v.quantity=units; v.field=source.id; v.goal=dst.id; v.pay=price;
             source.claimed+=units; dst.incoming[v.goods]+=units; reserved[dst.owner]+=price;
             v.task=Activity.ToField; captain.plan=Intention.Supply;
@@ -187,9 +191,9 @@ namespace Gex.Universe
         void Dig(Vessel v)
         {
             var f=fields[v.field];
-            int minedNow=Math.Min(v.quantity-v.load,2+people[v.captain].skill/28);
-            f.reserve-=minedNow; f.claimed-=minedNow;
-            ledger.extracted[v.goods]+=minedNow;
+            int minedNow=Math.Min(v.quantity-v.load,1+(f.grade+1)/2+people[v.captain].skill/32);
+            f.claimed-=minedNow;
+            Deplete(f,minedNow);
             v.load+=minedNow;
             if(v.load==v.quantity) v.task=Activity.Deliver;
         }
@@ -208,7 +212,9 @@ namespace Gex.Universe
             // A gun can break a single fragment. A fitted industrial head is much more efficient.
             if(Solid(f.good) && locker[Drill]==0 && locker[Gun]==0) return Say("Нужен бур или курсовая пушка");
             int qty=Math.Min(Room,Math.Min(f.reserve-f.claimed, f.good==Oil ? 5 : f.good==Gas || locker[Drill]>0 ? 6 : 1));
-            f.reserve-=qty; cargo[f.good]+=qty; ledger.extracted[f.good]+=qty;
+            Reveal(f,Player);
+            Deplete(f,qty);
+            cargo[f.good]+=qty;
             mined+=qty; extractedField=field; mineTime=tick+1;
             return Say(Name[f.good]+"   +"+qty+"   ·   Свободно "+Room+" м³",true);
         }

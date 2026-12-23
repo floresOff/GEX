@@ -7,6 +7,9 @@ namespace Gex.Universe
     public sealed class Deposit
     {
         public int id, sector, good, reserve, capacity, claimed;
+        public int band, grade, cycle, respawnAt, spotted, radius;
+        public int Free=>reserve-claimed;
+        public bool Known(int owner)=>reserve>0 && (spotted&(1<<owner))!=0;
         public Place pos;
     }
 
@@ -37,7 +40,7 @@ namespace Gex.Universe
     }
 
     public enum Activity { Idle, ToPickup, Deliver, ToField, Extract, ToBuild, Assemble, Ferry,
-        Patrol, Returning, Standby, Refitting, Wreck, Embark, Refuel }
+        Patrol, Returning, Standby, Refitting, Wreck, Embark, Refuel, Scout }
     [Serializable]
     public sealed class Vessel
     {
@@ -47,6 +50,7 @@ namespace Gex.Universe
         public Place pos, last, facing;
         public int goods=-1, load, quantity, pay, cost, wait, progress, launches, built, miles, trips;
         public int passenger=-1, health=100, nextIncident, retireAt, restrictGood=-1, restrictSector=-1;
+        public int prospect=-1;
         public int fuel;
         public float spentRange;
         // A positive berth refers to station+1, a negative one to -(deposit+1).
@@ -136,6 +140,7 @@ namespace Gex.Universe
             construction=new long[Goods.Count], losses=new long[Goods.Count], delivered=new long[Goods.Count];
         public long money, transitPaid, dispensed, pumpIncome;
         public int fills, dryTanks, sidesteps, yields, gateHolds;
+        public int discoveries, exhausted, relocated, deployments, prospects;
         public int plotted, detours, risks, direct, recharted, railForward, railBack, railFallback, hostileRuns;
         public int voyages, batches, commissions, launches, retirements, migrations, ballots, incidents, fulfilled, hires, charters;
     }
@@ -143,12 +148,16 @@ namespace Gex.Universe
     [Serializable]
     public sealed partial class World
     {
-        public const int Format=3, Day=600, Samples=36;
+        public const int Format=4, Day=600, Samples=36;
         public int version=Format, tick, random, seed, sampleCount, sampleIndex, storm=-1, surge=-1;
         public List<Station> sites=new List<Station>();
         public List<Vessel> ships=new List<Vessel>();
         public List<Person> people=new List<Person>();
         public List<Deposit> fields=new List<Deposit>();
+        public List<ResourceBand> bands=new List<ResourceBand>();
+        public List<Beacon> beacons=new List<Beacon>();
+        public int[] sunlight=new int[Atlas.Count];
+        public int chartRevision, nextScan, nextBeacon, surveyRack;
         public List<Treaty> treaties=new List<Treaty>();
         public List<Chronicle> events=new List<Chronicle>();
         public List<Contract> jobs=new List<Contract>();

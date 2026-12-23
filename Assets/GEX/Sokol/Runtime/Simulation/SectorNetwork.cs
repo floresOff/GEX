@@ -35,7 +35,7 @@ namespace Gex
         }
     }
 
-    public enum Landmark { Port, Belt, ForwardGate, ReturnGate, Point, BranchGate, Facility, Resource, Ship }
+    public enum Landmark { Port, Belt, ForwardGate, ReturnGate, Point, BranchGate, Facility, Resource, Ship, SurveyArea, Beacon }
     [System.Serializable]
     public struct Destination
     {
@@ -48,6 +48,8 @@ namespace Gex
         {sector=s;kind=k;point=p;this.id=id;this.label=label;}
         public static Destination For(Station s)=>new(s.sector,s.id<Atlas.Count?Landmark.Port:Landmark.Facility,s.pos.Vector(),s.id,s.name);
         public static Destination For(Deposit d)=>new(d.sector,Landmark.Resource,d.pos.Vector(),d.id,Goods.Name[d.good]);
+        public static Destination For(ResourceBand b)=>new(b.sector,Landmark.SurveyArea,b.center.Vector(),b.id,b.Name+" · N");
+        public static Destination For(Beacon b)=>new(b.sector,Landmark.Beacon,b.pos.Vector(),b.id,"Ресурсный зонд "+(b.id+1));
         public static Destination For(Vessel v)=>new(v.sector,Landmark.Ship,v.pos.Vector(),v.id,v.CallSign);
         public static Destination GateAt(int sector,int index)=>
             new(sector,index==0 ? Landmark.ForwardGate : index==1 ? Landmark.ReturnGate : Landmark.BranchGate,
@@ -59,12 +61,12 @@ namespace Gex
         public Vector3 Position => kind switch
         {
             Landmark.Port=>SectorNetwork.Port[sector], Landmark.Belt=>SectorNetwork.Belt[sector],
-            Landmark.Point or Landmark.Facility or Landmark.Resource or Landmark.Ship=>point, _=>SectorNetwork.Gate(sector,Other)
+            Landmark.Point or Landmark.Facility or Landmark.Resource or Landmark.Ship or Landmark.SurveyArea or Landmark.Beacon=>point, _=>SectorNetwork.Gate(sector,Other)
         };
         public string Title => kind switch
         {
             Landmark.Port=>SectorNetwork.Ports[sector], Landmark.Belt=>SectorNetwork.Belts[sector],
-            Landmark.Point=>"Путевая точка", Landmark.Facility or Landmark.Resource or Landmark.Ship=>label, _=>(Atlas.RingEdge(sector,Other)?"Кольцо · ":"Врата · ")+SectorNetwork.Names[Other]
+            Landmark.Point=>"Путевая точка", Landmark.Facility or Landmark.Resource or Landmark.Ship or Landmark.SurveyArea or Landmark.Beacon=>label, _=>(Atlas.RingEdge(sector,Other)?"Кольцо · ":"Врата · ")+SectorNetwork.Names[Other]
         };
         public Vector3 Aim(int current)=>current==sector ? Position : SectorNetwork.Gate(current,SectorNetwork.Step(current,sector));
     }

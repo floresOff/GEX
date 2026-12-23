@@ -21,23 +21,37 @@ namespace Gex
         void FieldSources(float x,float b)
         {
             ship.NearbyDeposits(good,seams);
-            Text(x+9,319,"МЕСТОРОЖДЕНИЯ",14,dim);
+            ExplorationTargets(good);
+            Text(x+9,319,"УЧАСТКИ И РАЗВЕДКА",14,dim);
             Text(x+b*.56f,319,"ЗАПАС",14,dim,RightAlign);
             Text(x+b*.78f,319,"ТОПЛИВО",14,dim,RightAlign);
-            ListArea(1,x,337,b,End-407,50,seams.Count,(i,y)=>
+            ListArea(1,x,337,b,End-407,50,seams.Count+exploration.Count,(i,y)=>
             {
+                if(i>=seams.Count)
+                {
+                    var band=exploration[i-seams.Count];
+                    var area=Destination.For(band);
+                    int cost=ship.FuelFor(area);
+                    Row(x,y,b,50,band.sector==ship.sector,()=>game.SetCourse(area),Colors[band.sector]);
+                    Text(x+8,y+15,Names[band.sector],16,white,Left,b*.4f);
+                    Text(x+8,y+35,"Поиск   /   "+band.Name,14,Colors[band.sector],Left,b*.5f);
+                    Text(x+b*.56f,y+24,"?",16,dim,RightAlign);
+                    Text(x+b*.78f,y+24,cost+" ед.",16,cost>sim.Flagship.fuel?amber:mint,RightAlign);
+                    Text(x+b-12,y+24,"Разведать",15,cyan,RightAlign);
+                    return;
+                }
                 var field=seams[i];
                 int region=field.sector;
                 var route=Destination.For(field);
                 int fuel=ship.FuelFor(route);
                 Row(x,y,b,50,region==ship.sector,()=>game.SetCourse(route),Colors[region]);
                 Text(x+8,y+15,Names[region],16,white,Left,b*.4f);
-                Text(x+8,y+35,region==ship.sector?"Здесь":Atlas.Distance(ship.sector,region)+" пер.",14,Colors[region]);
+                Text(x+8,y+35,Rank(field)+"   "+(sim.Covered(field)?"Зонд":region==ship.sector?"Здесь":Atlas.Distance(ship.sector,region)+" пер."),14,Colors[region]);
                 Text(x+b*.56f,y+24,(field.reserve-field.claimed).ToString("N0"),16,dim,RightAlign,112);
                 Text(x+b*.78f,y+24,fuel+" ед.",16,sim.Flagship.fuel<fuel?amber:mint,RightAlign,95);
                 Text(x+b-12,y+24,"Лететь",16,cyan,RightAlign,94);
             });
-            Text(x+8,End-39,"J   Добыча   /   "+EquipmentFor(good),16,amber,Left,b-12);
+            Text(x+8,End-39,"N   Поиск     J   Добыча     /   "+EquipmentFor(good),16,amber,Left,b-12);
         }
 
         void Sources(int item,bool buy)

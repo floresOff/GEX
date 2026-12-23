@@ -43,7 +43,7 @@ namespace Gex.Universe
         {
             if(s.paused) return 0;
             int speed=75+Math.Min(3,s.workers)*6+(s.manager<0 ? 0 : people[s.manager].skill/4);
-            if(s.kind==Site.Solar) speed=speed*(85+(s.sector*23+9)%36)/100;
+            if(s.kind==Site.Solar) speed=speed*sunlight[s.sector]/100;
             if(storm==s.sector) speed=speed*(s.kind==Site.Solar ? 23 : 67)/100;
             return speed;
         }

@@ -75,17 +75,6 @@ namespace Gex.Universe
                     string title=(kinds[i]==Site.City?"Город":Plans.For(kinds[i]).name)+" «"+Atlas.Harbors[s]+"»";
                     w.OpenSite(s,kinds[i],faction,Atlas.Orbit(s,i-1),title);
                 }
-                int ore=s switch
-                {
-                    3 or 6 or 8 or 10 or 14 or 17 or 20 or 22 or 24=>Ice,
-                    2 or 7 or 11 or 13 or 16 or 19 or 23=>Crystal, _=>Ore
-                };
-                w.Seam(s,ore,Atlas.Belt[s]);
-                w.Seam(s,ore==Ice ? (s%2==0 && s>6 ? Ore : Crystal) :
-                    ore==Crystal || s%4==0 && s!=0 ? Ice : Crystal,
-                    new Place(Atlas.Belt[s].z*.9f,820,-Atlas.Belt[s].x*.9f));
-                w.Seam(s,Gas,new Place(-Atlas.Belt[s].x*.69f,-950,-Atlas.Belt[s].z*.85f));
-                if(Petroleum(s))w.Seam(s,Oil,new Place(Atlas.Belt[s].z*-.72f,1320,Atlas.Belt[s].x*.76f));
                 int slot=kinds.Length-1;
                 void FuelSite(Site kind)
                 {
@@ -96,6 +85,7 @@ namespace Gex.Universe
                 if(s is 6 or 9 or 13 or 15 or 21 or 24)FuelSite(Site.Depot);
             }
 
+            w.FormBelts();
             // The one-time founding endowment. Nothing commissioned after this point receives free stock.
             foreach (var s in w.sites)
             {
@@ -135,7 +125,7 @@ namespace Gex.Universe
                     Start(i==freighters-1 ? Hull.Heavy : i%2==0 ? Hull.Courier : Hull.Freighter);
                 for (int i=0;i<(freighters>=7?3:2);i++) Start(Hull.Rock);
                 Start(Hull.Gas); Start(Hull.Liner);
-                if(Petroleum(s))Start(Hull.Prospector);
+                if(w.bands.Exists(b=>b.sector==s && b.kind==BandType.Shale))Start(Hull.Prospector);
                 if(freighters>=6) Start(Hull.Builder);
                 Start(Hull.Fighter);
                 if(freighters>=7) Start(s%3==0 ? Hull.Corvette : s%3==1 ? Hull.Destroyer : Hull.Carrier);
@@ -150,7 +140,6 @@ namespace Gex.Universe
             return w;
         }
 
-        public static bool Petroleum(int s)=>s is 0 or 1 or 4 or 5 or 7 or 9 or 11 or 12 or 14 or 16 or 17 or 18 or 20 or 22 or 24 or 25;
         public static bool IsCapital(int sector)=>Atlas.Capitals[Atlas.Rulers[sector]]==sector;
 
         void MakeFamilies()
@@ -213,12 +202,6 @@ namespace Gex.Universe
             var s=new Station {id=sites.Count,sector=sector,kind=kind,owner=owner,pos=pos,name=name,created=tick};
             sites.Add(s);
             return s;
-        }
-
-        void Seam(int sector,int good,Place p)
-        {
-            int amount=8000+Roll(8000);
-            fields.Add(new Deposit {id=fields.Count,sector=sector,good=good,pos=p,capacity=amount,reserve=amount});
         }
 
         Vessel AddShip(int origin,Hull hull,int owner,int captain)

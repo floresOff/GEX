@@ -23,6 +23,10 @@ namespace Gex.Universe
 
         public Place Aim(Vessel v,out int sector)
         {
+            if(v.task==Activity.Scout)
+            {
+                var band=bands[v.prospect];sector=band.sector;return band.center;
+            }
             if(v.task==Activity.ToField || v.task==Activity.Extract)
             {
                 var field=fields[v.field]; sector=field.sector;
@@ -37,7 +41,7 @@ namespace Gex.Universe
         bool Move(Vessel v,Person p)
         {
             var destination=Aim(v,out int sector);
-            int target=TargetBerth(v);
+            int target=v.task==Activity.Scout?-fields.Count-v.prospect-1:TargetBerth(v);
             if(target==0)return true;
             NavigateLeg(v,target,sector,destination);
             v.dock=-1;
@@ -50,6 +54,12 @@ namespace Gex.Universe
                 else if(Approach(v,GatePoint(v,v.sector,next,false),speed,true))
                     EnterNext(v,p,GatePoint(v,next,v.sector,true),false);
                 return false;
+            }
+            if(v.task==Activity.Scout)
+            {
+                v.berth=0;
+                if(Length2(v.pos-destination)<=390*390){v.pace=0;return true;}
+                return Approach(v,destination,speed);
             }
             var center=target<0?fields[-target-1].pos:sites[target-1].pos;
             return Approach(v,Rendezvous(v,target,center),speed);
@@ -188,6 +198,7 @@ namespace Gex.Universe
             v.dock=v.task==Activity.ToPickup || v.task==Activity.Embark ? v.pickup : v.goal;
             switch(v.task)
             {
+                case Activity.Scout: SurveyArrival(v,p);break;
                 case Activity.ToPickup: Collect(v); break;
                 case Activity.ToField: v.dock=-1; v.task=Activity.Extract; break;
                 case Activity.Deliver: Unload(v); break;

@@ -68,53 +68,6 @@ namespace Gex
             return mesh;
         }
 
-        void Deposits(int sector)
-        {
-            var rng=new System.Random(43+sector);
-            float F()=> (float)rng.NextDouble();
-            foreach(var d in game.world.fields)
-            {
-                if(d.sector!=sector)continue;
-                var c=d.pos.Vector();
-                if(d.good==Goods.Gas)
-                {
-                    for(int i=0;i<22;i++)
-                    {
-                        var puff=new GameObject("Газ");
-                        puff.transform.SetParent(regions[sector].transform,false);
-                        puff.transform.localPosition=c+new Vector3(F()-.5f,(F()-.5f)*.65f,F()-.5f)*520;
-                        puff.transform.localScale=Vector3.one*(310+F()*490);
-                        puff.AddComponent<MeshFilter>().sharedMesh=Shape(PrimitiveType.Quad);
-                        var mr=puff.AddComponent<MeshRenderer>(); mr.sharedMaterial=mist; mr.shadowCastingMode=ShadowCastingMode.Off;
-                    }
-                    continue;
-                }
-                var mat=d.good==Goods.Crystal ? quartz : d.good==Goods.Ice ? frost : d.good==Goods.Oil ? pitch : rock;
-                for(int i=0;i<51;i++)
-                {
-                    var p=c+new Vector3(F()-.5f,(F()-.5f)*.6f,F()-.5f)*570;
-                    float a=8+F()*41;
-                    var q=Quaternion.Euler(F()*270,F()*270,F()*270);
-                    Part(mat,p,new Vector3(a*1.3f,a,.85f*a),q);
-                    if(d.good==Goods.Oil)
-                    {
-                        // Amber mineral veins break up the black shale on the sunlit face.
-                        for(int j=0;j<3;j++)
-                        {
-                            var seam=q*Quaternion.Euler(0,0,23+j*39);
-                            var tip=p+seam*Vector3.right*a*.43f;
-                            Part(orange,tip,new Vector3(a*.38f,a*.109f,a*.15f),seam);
-                            if(i%5==1)Part(hazard,tip+seam*Vector3.right*a*.18f,Vector3.one*a*.063f,seam);
-                        }
-                    }
-                    if(d.good==Goods.Crystal)
-                        for(int j=0;j<3;j++)
-                            Part(j==1?lights[2]:quartz,p+q*new Vector3(j-1,2,0)*a*.18f,new Vector3(a*.12f,a*.78f,a*.15f),
-                                q*Quaternion.Euler(0,0,(1-j)*22));
-                }
-            }
-        }
-
         void Bake(GameObject root)
         {
             foreach(var pair in batches)

@@ -367,12 +367,16 @@ namespace Gex
                 if(cockpit && hud.QuickEditor()){Configure();return;}
                 if(hud.QuickDesk()){Desk(true);return;}
                 if(hud.QuickFuel()){FuelAction();return;}
+                if(hud.QuickSurvey(false)){Survey(false);return;}
+                if(hud.QuickSurvey(true)){Survey(true);return;}
                 if(hud.QuickAction()){if(nearestField>=0 && nearestStation<0 && !InPort)Mine();else Berth();return;}
                 if(hud.QuickMap()){Map(true);return;}
                 if(hud.QuickSettings()){Settings(true);return;}
                 if(hud.QuickCamera()){waitForRelease=true;azimuth=0;elevation=11;SetView(!cockpit);return;}
             }
             if(Tap(Key.H))help=!help;
+            if(Tap(Key.N)){Survey(false);return;}
+            if(Tap(Key.P)){Survey(true);return;}
             if(Tap(Key.R)){Recover();return;}
             if(Tap(Key.K) || (Tap(Key.E) && (InPort || (nearestStation>=0 && speed<=48)))){Berth();return;}
             if(Held(Key.J))Mine();

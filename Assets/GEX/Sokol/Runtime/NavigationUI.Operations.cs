@@ -52,7 +52,7 @@ namespace Gex
                     foreach(var part in line.inputs)
                         recipe+=(recipe.Length==0?"":"    ")+Goods.Name[part.good]+" ×"+part.count;
                     PairLine(x,573,b,"Выпущено партий",s.cycles[detail].ToString("N0"));
-                    Copy(x,610,b,recipe.Length>0?"На партию    "+recipe:"Энергия поступает от звезды. Магнитные бури снижают выработку.",16,3,white);
+                    Copy(x,610,b,recipe.Length>0?"На партию    "+recipe:"Свет звезды   "+sim.sunlight[s.sector]+"%    /    Сейчас   "+sim.EffectiveLight(s.sector)+"%  ·  Во время бури остаётся 23% света.",16,3,white);
                 }
             }
             else if(s.kind==Site.City)

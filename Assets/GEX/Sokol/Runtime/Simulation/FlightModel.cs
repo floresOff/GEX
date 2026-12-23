@@ -152,7 +152,7 @@ namespace Gex
             float standOff=joining||gate ? 0 : target.kind switch
             {
                 Landmark.Port=>225, Landmark.Facility=>180, Landmark.Resource or Landmark.Belt=>175,
-                Landmark.Ship=>95, _=>8
+                Landmark.SurveyArea=>260, Landmark.Beacon=>80, Landmark.Ship=>95, _=>8
             };
             if(distance<standOff+8 && !gate)
             {
@@ -225,7 +225,7 @@ namespace Gex
             list.Clear();
             if(world==null || !Goods.Raw(good))return;
             foreach(var d in world.fields)
-                if(d.good==good && d.reserve>d.claimed)list.Add(d);
+                if(d.good==good && d.Free>0 && d.Known(Atlas.Player))list.Add(d);
             list.Sort((a,b)=>
             {
                 int hops=Atlas.Distance(sector,a.sector)-Atlas.Distance(sector,b.sector);

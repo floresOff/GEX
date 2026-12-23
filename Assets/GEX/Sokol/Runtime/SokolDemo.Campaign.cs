@@ -89,6 +89,7 @@ namespace Gex
         public void NewSession()=>Enroll(true);
         void ReplaceSession(World next,FlightModel model,bool inside,float remainder,int switches=0,int berth=-1,CockpitProfiles presets=null)
         {
+            scanStarted=-20;
             world=next; flight=model; flight.world=world;
             profiles=presets??new CockpitProfiles(); InstallPanel();
             fraction=remainder; disabled=switches; autoDock=berth; rate=1;
@@ -151,9 +152,9 @@ namespace Gex
                 float r=(s.pos.Vector()-flight.position).magnitude;
                 if(r<closest) { closest=r; nearestStation=s.id; }
             }
-            foreach(var d in world.fields)
+            foreach(var d in world.Deposits(flight.sector))
             {
-                if(d.sector!=flight.sector) continue;
+                if(d.Free<=0)continue;
                 float r=(d.pos.Vector()-flight.position).magnitude;
                 if(r<fieldRange) { fieldRange=r; nearestField=d.id; }
             }
@@ -233,6 +234,16 @@ namespace Gex
                 fraction-=1;
                 world.Step();
             }
+            if(flight.target.kind==Landmark.Resource && (uint)flight.target.id<world.fields.Count)
+            {
+                var deposit=world.fields[flight.target.id];
+                if(deposit.reserve==0 || (flight.target.Position-deposit.pos.Vector()).sqrMagnitude>4)
+                {
+                    if(flight.mode==Guidance.Pilot)flight.Cancel();
+                    flight.target=Destination.For(world.bands[deposit.band]);
+                    Say("Участок исчерпан · N  разведать пояс");
+                }
+            }
             if(flight.target.kind==Landmark.Ship && (uint)flight.target.id<world.ships.Count)
             {
                 var tracked=world.ships[flight.target.id];
@@ -242,6 +253,39 @@ namespace Gex
             {
                 autoDue=world.tick+120; Store(true);
             }
+        }
+        public float scanStarted {get;private set;}=-20;
+        public void Survey(bool probe)
+        {
+            Track();
+            if(probe)
+            {
+                var old=world.Recoverable();
+                if(world.ToggleBeacon() && old!=null && flight.target.kind==Landmark.Beacon && flight.target.id==old.id)
+                {
+                    flight.target=new Destination(flight.sector,Landmark.Port);
+                    if(flight.mode==Guidance.Pilot)flight.Cancel();
+                }
+            }
+            else if(world.Pulse())
+            {
+                scanStarted=Time.unscaledTime;
+                if(flight.target.kind==Landmark.SurveyArea || flight.mode==Guidance.Manual && !flight.target.IsStation)
+                {
+                    var course=flight.target;
+                    float best=World.PulseRange*World.PulseRange;
+                    foreach(var d in world.Deposits(flight.sector))
+                    {
+                        if(!d.Known(World.Player) || d.Free<=0)continue;
+                        float rank=(flight.position-d.pos.Vector()).sqrMagnitude;
+                        if(flight.target.kind==Landmark.SurveyArea && d.band==flight.target.id)rank*=.1f;
+                        if(rank>=best)continue;
+                        best=rank;course=Destination.For(d);
+                    }
+                    if(flight.mode==Guidance.Manual)flight.target=course;
+                }
+            }
+            Report(world.message);
         }
         void Mine()
         {
