@@ -1,0 +1,35 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using Gex.Universe;
+using static Gex.Universe.Goods;
+
+static class Program
+{
+    static int Main(string[] args)
+    {
+        Scenarios.CheckAll();
+        int n=args.Length==0 ? 3600 : int.Parse(args[0]);
+        int seed=args.Length<2 ? 70419 : int.Parse(args[1]);
+        var w=World.Found(seed);
+        w.Validate();
+        var timer=Stopwatch.StartNew();
+        for(int i=1;i<=n;i++)
+        {
+            w.Step();
+            if(i%50==0 || i==1) w.Validate();
+            if(i==1 || i==300 || i==600 || i==n || i%6000==0) Report(w,timer);
+        }
+        w.Validate();
+        for(int g=0;g<Count;g++)
+            Console.WriteLine($"{Name[g],-22} src {w.ledger.made[g]+w.ledger.extracted[g],7} transported {w.ledger.delivered[g],7} left {w.Inventory(g),6} px {w.ticker[g],5}");
+        foreach(var s in w.sites.Where(s=>s.kind==Site.Yard || s.Building)) Console.WriteLine($"{s.id} {s.name} {w.Status(s)} ships {s.orders} age {w.tick-s.created} stalled {w.tick-s.shortageSince}");
+        Console.WriteLine("CASH "+string.Join(" ",w.bank)+" REL "+string.Join(" ",w.treaties.Select(t=>t.value)));
+        return 0;
+    }
+    static void Report(World w,Stopwatch timer)
+    {
+        var l=w.ledger;
+        Console.WriteLine($"t={w.tick} {timer.ElapsedMilliseconds}ms · pop {w.people.Count} sites {w.sites.Count} fleet {w.ships.Count-l.retirements} loads {l.voyages} lots {l.batches} built {l.commissions} launched {l.launches} migrations {l.migrations} incidents {l.incidents} shortage {w.sites.Count(s=>s.shortage>=0)} comfort {string.Join("/",w.sites.Where(s=>s.kind==Site.City).Select(s=>s.condition))}");
+    }
+}

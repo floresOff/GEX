@@ -1,0 +1,131 @@
+using System;
+using System.Collections.Generic;
+using static Gex.Universe.Goods;
+
+namespace Gex.Universe
+{
+    public sealed partial class World
+    {
+        public void Advance(int seconds)
+        {
+            for(int i=0;i<seconds;i++) Step();
+        }
+
+        public void Step()
+        {
+            tick++;
+            if(tick%10==0)
+            {
+                // A slow influx of unprocessed material into the belt. Only extraction creates cargo.
+                foreach(var field in fields)
+                    field.reserve=Math.Min(field.capacity,field.reserve+3);
+            }
+            Climate();
+            Society();
+            foreach(var s in sites) Industry(s);
+            Requests();
+            // Vary first mover fairly. A vessel created above gets the same saved ID on every run.
+            int first=tick%ships.Count;
+            for(int i=0;i<ships.Count;i++) Fleet(ships[(first+i)%ships.Count]);
+            if(tick%30==0) RecordPrices();
+            if(tick%Day==0) Investment();
+        }
+
+        public long TotalMoney()
+        {
+            long sum=0;
+            foreach(long cash in bank) sum+=cash;
+            foreach(var p in people) sum+=p.wealth;
+            return sum;
+        }
+
+        public long Inventory(int g)
+        {
+            long total=cargo[g];
+            foreach(var s in sites) total+=s.stock[g]+s.buildStock[g];
+            foreach(var v in ships) total+=v.fittings[g]+(v.goods==g ? v.load : 0);
+            return total;
+        }
+        public long Expected(int g) => ledger.opening[g]+ledger.extracted[g]+ledger.made[g]-ledger.processed[g]-
+            ledger.used[g]-ledger.installed[g]-ledger.construction[g]-ledger.losses[g];
+
+        // Reconstruct obligations from the underlying jobs rather than trusting cached totals in a save.
+        public void Validate()
+        {
+            void Require(bool ok,string detail)
+            {
+                if(!ok) throw new InvalidOperationException("GEX t="+tick+" · "+detail);
+            }
+            Require(version==Format && tick>=0 && random!=0,"save header");
+            Require(sites.Count>=Atlas.Count && sites.Count<=Atlas.Count*20 && ships.Count>0,"world size");
+            Require(bank.Length==Player+1 && people.Count>0 && treaties.Count==Atlas.Nations*(Atlas.Nations-1)/2,"polities");
+            Require(personalShip>=0 && personalShip<ships.Count && Flagship.owner==Player && Flagship.captain<0,"flagship");
+            Require(Room>=0 && dock>=-1 && dock<sites.Count && Flagship.dock==dock,"cargo or docking");
+            Require(TotalMoney()==ledger.money,"money conservation");
+            long[] due=new long[bank.Length];
+            int[] claims=new int[fields.Count];
+            int[,] inbound=new int[sites.Count,Count], outbound=new int[sites.Count,Count];
+            var names=new HashSet<string>();
+            foreach(var p in people)
+            {
+                Require(p.id>=0 && people[p.id]==p && names.Add(p.name),"citizen identity");
+                Require(p.wealth>=0 && sites[p.home].kind==Site.City && p.faction>=0 && p.faction<Atlas.Nations,"citizen home");
+                Require(p.ship<0 ? p.station>=0 && p.station<sites.Count :
+                    p.station<0 && (ships[p.ship].captain==p.id || ships[p.ship].passenger==p.id),"resident location");
+                Require(people[p.kin].family==p.family && p.kin!=p.id,"household");
+                if(p.job==Profession.Director) Require(sites[p.post].manager==p.id,"manager");
+                if(p.job==Profession.Captain) Require(p.ship>=0 && ships[p.ship].captain==p.id,"captain");
+            }
+            foreach(var t in treaties)
+                Require(t.value>=-100 && t.value<=100 && Pair(t.a,t.b)==t && Pair(t.b,t.a)==t,"treaty");
+            foreach(var c in jobs)
+            {
+                Require(c.remaining>0 && c.remaining<=c.quantity && c.bonus>=0,"contract");
+                due[sites[c.site].owner]+=c.bonus;
+            }
+            foreach(var v in ships)
+            {
+                Require(ships[v.id]==v && (uint)v.sector<Atlas.Count && v.load>=0 && v.load<=v.quantity &&
+                    (uint)v.hull<Plans.Ships.Length && v.owner>=0 && v.owner<=Player,"vessel");
+                if(v.captain>=0) Require(people[v.captain].ship==v.id,"duplicate captain");
+                if(v.passenger>=0) Require(people[v.passenger].ship==v.id && v.task==Activity.Ferry,"passenger");
+                foreach(int module in v.fittings) Require(module>=0,"negative fittings");
+                if(v.goods<0) { Require(v.load==0 && v.quantity==0,"orphan cargo"); continue; }
+                Require(v.quantity*Size[v.goods]<=v.Plan.space && v.quantity>0,"overload");
+                inbound[v.goal,v.goods]+=v.quantity;
+                due[sites[v.goal].owner]+=v.pay;
+                if(v.task==Activity.ToPickup)
+                {
+                    due[v.owner]+=v.cost;
+                    outbound[v.pickup,v.goods]+=v.quantity;
+                }
+                if(v.task==Activity.ToField || v.task==Activity.Extract) claims[v.field]+=v.quantity-v.load;
+            }
+            foreach(var f in fields)
+                Require(f.reserve>=f.claimed && f.claimed==claims[f.id] && f.reserve<=f.capacity && Raw(f.good),"seam claim");
+            for(int i=0;i<bank.Length;i++) Require(Available(i)>=0 && due[i]==reserved[i],"cash reserves for "+i);
+            foreach(var s in sites)
+            {
+                Require(sites[s.id]==s && (uint)s.sector<Atlas.Count && (uint)s.kind<Plans.Sites.Length &&
+                    (uint)s.owner<=Player,"site");
+                if(s.manager>=0) Require(people[s.manager].post==s.id && people[s.manager].job==Profession.Director,"director");
+                if(s.builder>=0) Require(s.Building && ships[s.builder].goal==s.id,"builder");
+                if(s.orderLeft>0)
+                {
+                    Require(s.Ordered && s.kind==Site.Yard,"yard order");
+                    foreach(var part in Plans.For(s.order).parts) outbound[s.id,part.good]+=part.count;
+                }
+                for(int g=0;g<Count;g++)
+                {
+                    Require(s.stock[g]>=0 && s.buildStock[g]>=0 && s.Free(g)>=0,"negative warehouse");
+                    Require(s.Building ? s.stock[g]==0 : s.buildStock[g]==0,"mixed construction and operating stock");
+                    Require(s.incoming[g]==inbound[s.id,g] && s.outgoing[g]==outbound[s.id,g],"cargo reservation");
+                    if(s.Building) Require(s.buildStock[g]+s.incoming[g]<=s.target[g],"overbuilt");
+                }
+            }
+            for(int g=0;g<Count;g++)
+                if(cargo[g]<0 || Inventory(g)!=Expected(g))
+                    throw new InvalidOperationException("GEX t="+tick+" · "+Name[g]+" "+Inventory(g)+" / "+Expected(g));
+        }
+    }
+}

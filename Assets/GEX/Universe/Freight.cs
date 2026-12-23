@@ -1,0 +1,215 @@
+using System;
+using System.Collections.Generic;
+using static Gex.Universe.Goods;
+
+namespace Gex.Universe
+{
+    public sealed partial class World
+    {
+        [NonSerialized] List<Station>[] sellers, buyers;
+        [NonSerialized] int boardTick=-1;
+
+        void RefreshBoard()
+        {
+            if (sellers==null)
+            {
+                sellers=new List<Station>[Count]; buyers=new List<Station>[Count];
+                for(int g=0;g<Count;g++) { sellers[g]=new List<Station>(); buyers[g]=new List<Station>(); }
+            }
+            else if(boardTick==tick) return;
+            boardTick=tick;
+            for(int g=0;g<Count;g++) { sellers[g].Clear(); buyers[g].Clear(); }
+            foreach(var s in sites)
+                for(int g=0;g<Count;g++)
+                {
+                    if(s.target[g]==0 || s.paused) continue;
+                    if(Supply(s,g)>0) sellers[g].Add(s);
+                    if(Demand(s,g)>0) buyers[g].Add(s);
+                }
+        }
+        bool RouteAllowed(Vessel v,int sector)
+        {
+            return v.restrictSector<0 || v.restrictSector==sector;
+        }
+        int Risk(Vessel v,Person p,int sector)
+        {
+            int exposure=Math.Max(0,danger[sector]-protection[sector]);
+            return exposure*(110-p.courage)/110;
+        }
+        int Priority(Station s,int g,Person p)
+        {
+            int missing=Percent(s.Need(g),s.target[g]);
+            int urgency=s.shortage==g ? 100+Math.Min(120,(tick-s.shortageSince)/3) : 0;
+            if (s.Building) urgency+=180;
+            if (s.Ordered) urgency+=70;
+            if (s.kind==Site.City && Vital(g)) urgency+=p.empathy+100-s.condition;
+            if (s.kind==Site.Port && !s.Building) urgency-=40;
+            return missing+urgency;
+        }
+
+        bool Freight(Vessel v,Person captain)
+        {
+            RefreshBoard();
+            int item=-1,qty=0,cost=0,revenue=0;
+            float best=0;
+            Station src=null,dst=null;
+            for(int g=0;g<Count;g++)
+            {
+                if(v.restrictGood>=0 && v.restrictGood!=g) continue;
+                foreach(var a in sellers[g])
+                {
+                    if(!Allowed(a.owner,v.owner,g)) continue;
+                    // Distinct retail and bulk lots let an arriving pilot buy even when many haulers depart together.
+                    int counter=a.owner==Player ? 0 : Math.Max(1,Math.Min(12,a.target[g]/4));
+                    int have=Math.Min(Supply(a,g)-counter,v.Plan.space/Size[g]);
+                    if(have<=0) continue;
+                    int approach=Atlas.Distance(v.sector,a.sector);
+                    foreach(var b in buyers[g])
+                    {
+                        if(a==b || !RouteAllowed(v,b.sector) || !Allowed(v.owner,b.owner,g) || !Allowed(a.owner,b.owner,g)) continue;
+                        if(a.kind==Site.Port && b.kind==Site.Port && !b.Building) continue;
+                        int amount=Math.Min(have,OpenDemand(b,g));
+                        if(amount==0 || (amount*Size[g]<10 && !b.Building && !b.Ordered && b.shortage!=g &&
+                            b.Need(g)*3<b.target[g])) continue;
+                        int ask=Quote(a,g,true,v.owner,-amount/2);
+                        int offer=Quote(b,g,false,v.owner,amount/2);
+                        bool internalRoute=v.owner==a.owner && v.owner==b.owner;
+                        int gain=offer-ask;
+                        int priority=Priority(b,g,captain);
+                        if(gain<=0 && !internalRoute && (v.owner==Player || priority<125)) continue;
+                        if(v.owner!=a.owner) amount=(int)Math.Min(amount,Available(v.owner)/ask);
+                        if(v.owner!=b.owner) amount=(int)Math.Min(amount,Available(b.owner)/offer);
+                        if(amount<=0) continue;
+                        int distance=Atlas.Distance(a.sector,b.sector);
+                        int risk=Risk(v,captain,b.sector);
+                        float potential=Clamp(gain*100/Price[g],-30,90)*(1f+captain.ambition*.012f);
+                        float score=(priority+potential-risk+(b.owner==v.owner ? 14 : 0))*
+                            (.65f+Math.Min(32,amount*Size[g])*.022f)/(1+.38f*approach+.32f*distance);
+                        if(score<=best) continue;
+                        best=score; src=a; dst=b; item=g; qty=amount;
+                        cost=v.owner==a.owner ? 0 : ask*amount;
+                        revenue=v.owner==b.owner ? 0 : offer*amount;
+                    }
+                }
+            }
+            if(item<0) return false;
+            v.pickup=src.id; v.goal=dst.id; v.goods=item; v.quantity=qty;
+            v.cost=cost; v.pay=revenue;
+            src.outgoing[item]+=qty; dst.incoming[item]+=qty;
+            reserved[v.owner]+=cost; reserved[dst.owner]+=revenue;
+            v.task=Activity.ToPickup;
+            captain.plan=Vital(item) && captain.empathy>captain.ambition ? Intention.Aid : Intention.Profit;
+            return true;
+        }
+
+        bool Extraction(Vessel v,Person captain)
+        {
+            RefreshBoard();
+            Station dst=null; Deposit source=null;
+            int units=0,price=0;
+            float best=0;
+            bool gas=v.Plan.duty==Duty.Gas;
+            if(v.fittings[gas ? Intake : Drill]<1) return false;
+            foreach(var seam in fields)
+            {
+                int g=seam.good;
+                if((g==Gas)!=gas || (v.restrictGood>=0 && v.restrictGood!=g)) continue;
+                int available=Math.Min(v.Plan.space/Size[g],seam.reserve-seam.claimed);
+                if(available<=0) continue;
+                foreach(var buyer in buyers[g])
+                {
+                    if(!RouteAllowed(v,buyer.sector) || !Allowed(v.owner,buyer.owner,g)) continue;
+                    int n=Math.Min(available,OpenDemand(buyer,g));
+                    if(n<1 || (n<10 && buyer.shortage!=g)) continue;
+                    int bid=Quote(buyer,g,false,v.owner,n/2);
+                    if(v.owner!=buyer.owner) n=(int)Math.Min(n,Available(buyer.owner)/bid);
+                    if(n<=0) continue;
+                    int d=Atlas.Distance(v.sector,seam.sector)+Atlas.Distance(seam.sector,buyer.sector);
+                    float score=(Priority(buyer,g,captain)+90+bid-Risk(v,captain,seam.sector))*(n+4)/(1+d*.65f);
+                    if(score<=best) continue;
+                    best=score; units=n; source=seam; dst=buyer;
+                    price=v.owner==buyer.owner ? 0 : bid*n;
+                }
+            }
+            if(source==null) return false;
+            v.goods=source.good; v.quantity=units; v.field=source.id; v.goal=dst.id; v.pay=price;
+            source.claimed+=units; dst.incoming[v.goods]+=units; reserved[dst.owner]+=price;
+            v.task=Activity.ToField; captain.plan=Intention.Supply;
+            return true;
+        }
+
+        void Collect(Vessel v)
+        {
+            var a=sites[v.pickup];
+            a.stock[v.goods]-=v.quantity;
+            a.outgoing[v.goods]-=v.quantity;
+            reserved[v.owner]-=v.cost;
+            Transfer(v.owner,a.owner,v.cost);
+            a.balance+=v.cost; a.turnover+=v.cost;
+            v.load=v.quantity; v.task=Activity.Deliver; v.wait=2;
+        }
+        void Unload(Vessel v)
+        {
+            var b=sites[v.goal];
+            int g=v.goods;
+            b.incoming[g]-=v.quantity;
+            b.Store[g]+=v.load;
+            reserved[b.owner]-=v.pay;
+            Transfer(b.owner,v.owner,v.pay);
+            b.balance-=v.pay; b.turnover+=v.pay;
+            ledger.delivered[g]+=v.load; ledger.voyages++;
+            var p=people[v.captain];
+            v.profit+=v.pay-v.cost;
+            int trader=v.pickup<0 ? v.owner : sites[v.pickup].owner;
+            TrackTrade(trader,b.owner,g,v.load);
+            if(trader!=v.owner && b.owner!=v.owner) TrackTrade(v.owner,b.owner,g,v.load);
+            if(b.manager>=0)
+            {
+                p.friend=b.manager; p.trust=Clamp(p.trust+1,0,100);
+            }
+            p.Remember("Доставлено · "+Name[g]+" × "+v.load+" · "+b.name);
+            if(v.owner==Player && v.trips%3==0)
+                News(v.CallSign+" · "+p.memory,b.sector,b.id,p.id,1);
+            PayCaptain(v,Math.Max(3,Math.Min(115,(v.pay-v.cost)/14)));
+            Finish(v);
+        }
+
+        void Dig(Vessel v)
+        {
+            var f=fields[v.field];
+            int minedNow=Math.Min(v.quantity-v.load,2+people[v.captain].skill/28);
+            f.reserve-=minedNow; f.claimed-=minedNow;
+            ledger.extracted[v.goods]+=minedNow;
+            v.load+=minedNow;
+            if(v.load==v.quantity) v.task=Activity.Deliver;
+        }
+
+        public bool Mine(int field)
+        {
+            if(dock>=0 || field<0 || field>=fields.Count) return Say("Выйди в открытый космос");
+            var f=fields[field];
+            if(Flagship.sector!=f.sector || (Flagship.pos-f.pos).Length>360) return Say("Подлети к месторождению на 360 м");
+            if(tick<mineTime) return false;
+            if(Room<1) return Say("Трюм заполнен");
+            if(f.reserve<=f.claimed) return Say("Доступная жила исчерпана");
+            if(f.good==Gas && locker[Intake]==0) return Say("Нужен газосборник");
+            // A gun can break a single fragment. A fitted industrial head is much more efficient.
+            if(f.good!=Gas && locker[Drill]==0 && locker[Gun]==0) return Say("Нужен бур или курсовая пушка");
+            int qty=Math.Min(Room,Math.Min(f.reserve-f.claimed, f.good==Gas || locker[Drill]>0 ? 6 : 1));
+            f.reserve-=qty; cargo[f.good]+=qty; ledger.extracted[f.good]+=qty;
+            mined+=qty; extractedField=field; mineTime=tick+1;
+            return Say(Name[f.good]+"   +"+qty+"   ·   Свободно "+Room+" м³",true);
+        }
+
+        public bool Dock(int id)
+        {
+            if(id<0 || id>=sites.Count) return Say("Станция не выбрана");
+            var s=sites[id];
+            if(Flagship.sector!=s.sector || (Flagship.pos-s.pos).Length>330) return Say("Подлети к станции на 330 м");
+            if(dock>=0 && dock!=id) return Say("Сначала покинь текущий док");
+            dock=id; Flagship.dock=id;
+            return Say("Стыковка · "+s.name,true);
+        }
+        public void Undock() { dock=-1; Flagship.dock=-1; }
+    }
+}
