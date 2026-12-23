@@ -1,0 +1,5 @@
+{
+    "name": "Gex.ImportTests",
+    "includePlatforms": ["Editor"],
+    "optionalUnityReferences": ["TestAssemblies"]
+}
