@@ -13,6 +13,7 @@ namespace Gex
         public World world;
         public FlightModel flight;
         public bool cockpit;
+        public CockpitProfiles profiles=new();
         public float fraction;
         // Zero means no docking request, otherwise station ID + 1 (including station zero).
         public int pendingBerth, disabled;
@@ -38,6 +39,8 @@ namespace Gex
                 pendingBerth-1!=(target.kind==Landmark.Port?target.sector:target.id))))
                 throw new InvalidDataException("Неверная цель навигации");
             world.Validate();
+            profiles??=new CockpitProfiles();
+            profiles.Validate(world);
             flight.world=world;
             flight.SetAirframe(world.Flagship.Plan);
         }

@@ -40,7 +40,7 @@ namespace Gex
             }
             tile.SetPixels32(pixels);tile.Apply();
         }
-        public void Dispose(){EndLookup(); Object.Destroy(tile);}
+        public void Dispose(){EndLookup(); glass?.Dispose(); Object.Destroy(tile);}
         public void Home(){pan=Vector2.zero;zoom=1;drag=false;}
         void Dimensions()
         {
@@ -148,6 +148,7 @@ namespace Gex
             var helm=ship.helm;
             if(m.leftButton.wasPressedThisFrame)
             {
+                if(new Rect(235,413,241,46).Contains(p)){game.Configure();return;}
                 if(new Rect(494,413,194,46).Contains(p)){game.Settings(false);return;}
                 if(new Rect(32,413,186,46).Contains(p))
                 {
@@ -201,6 +202,7 @@ namespace Gex
             }
             Button(500,332,188,helm.invertY?"ВКЛЮЧЕНА":"ВЫКЛЮЧЕНА",false);
             Button(32,413,186,"ПО УМОЛЧАНИЮ",false);
+            Button(235,413,241,"F3    ЭКРАНЫ КАБИНЫ",false);
             Button(494,413,194,"ПРИМЕНИТЬ",true);
         }
         void FlightSight(Vector2 aim)
@@ -239,7 +241,7 @@ namespace Gex
             }
             Box(aim.x-1.5f,aim.y-1.5f,3,3,white);
         }
-        Rect PhotoArea=>new Rect(game.mapOpen?w-508:game.deskOpen?305:322,game.mapOpen?14:20,46,42);
+        Rect PhotoArea=>game.panelsOpen?new Rect(20,16,46,42):new Rect(game.mapOpen?w-508:game.deskOpen?305:322,game.mapOpen?14:20,46,42);
         public bool QuickPhoto(){Dimensions();return !game.settingsOpen && PhotoArea.Contains(mouse);}
         void PhotoButton()
         {
@@ -289,7 +291,7 @@ namespace Gex
             var old=GUI.matrix;var c=GUI.color;
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
             overflowHint=null;
-            if(game.deskOpen)Desk();else if(game.mapOpen)Map();else Hud();
+            if(game.panelsOpen)PanelEditor();else if(game.deskOpen)Desk();else if(game.mapOpen)Map();else Hud();
             PhotoButton();
             if(game.settingsOpen)Options();
             GUI.color=c;GUI.matrix=old;
@@ -334,34 +336,37 @@ namespace Gex
                     }
                 }
             }
-            var point=ship.mode==Guidance.Highway?Gate(ship.sector,Next(ship.sector)):ship.Waypoint;
-            var rel=point-ship.position;
-            Vector2 spot=ScreenPoint(point);
-            bool behind=Vector3.Dot(point-camera.transform.position,camera.transform.forward)<=0;
-            var dv=spot-center;
-            if(behind)dv=-dv;
-            float limit=Mathf.Max(Mathf.Abs(dv.x)/(w*.5f-153),Mathf.Abs(dv.y)/(h*.5f-161));
-            if(limit>1 || behind)
+            if(!game.focused)
             {
-                if(limit<.001f){limit=1;dv=Vector2.right*(w*.5f-153);}
-                spot=center+dv/limit;
-                Arrow(spot,dv,10,amber);
+                var point=ship.mode==Guidance.Highway?Gate(ship.sector,Next(ship.sector)):ship.Waypoint;
+                var rel=point-ship.position;
+                Vector2 spot=ScreenPoint(point);
+                bool behind=Vector3.Dot(point-camera.transform.position,camera.transform.forward)<=0;
+                var dv=spot-center;
+                if(behind)dv=-dv;
+                float limit=Mathf.Max(Mathf.Abs(dv.x)/(w*.5f-153),Mathf.Abs(dv.y)/(h*.5f-161));
+                if(limit>1 || behind)
+                {
+                    if(limit<.001f){limit=1;dv=Vector2.right*(w*.5f-153);}
+                    spot=center+dv/limit;
+                    Arrow(spot,dv,10,amber);
+                }
+                else Circle(spot,12,amber,4);
+                var wp=ship.mode==Guidance.Highway?"Выход • "+Names[Next(ship.sector)]:ship.mode==Guidance.Joining?"Магистраль":
+                    ship.sector==ship.target.sector?ship.target.Title:"Врата • "+Names[Step(ship.sector,ship.target.sector)];
+                var label=wp+"    "+Distance(rel.magnitude);
+                float bar=Mathf.Clamp(Measure(label,16)+34,170,490);
+                float labelX=Mathf.Clamp(spot.x,bar/2+18,w-bar/2-18);
+                if(spot.y>h-230 && (labelX<369 || labelX>w-310))spot.y-=80;
+                Box(labelX-bar/2,spot.y+20,bar,32,Fade(ink,.9f));
+                Text(labelX,spot.y+36,label,16,amber,TextAnchor.MiddleCenter,bar-12);
+                if(Vector3.Dot(camera.transform.forward,ship.Forward)>.5f)FlightSight(ScreenPoint(nose));
             }
-            else Circle(spot,12,amber,4);
-            var wp=ship.mode==Guidance.Highway?"Выход • "+Names[Next(ship.sector)]:ship.mode==Guidance.Joining?"Магистраль":
-                ship.sector==ship.target.sector?ship.target.Title:"Врата • "+Names[Step(ship.sector,ship.target.sector)];
-            var label=wp+"    "+Distance(rel.magnitude);
-            float bar=Mathf.Clamp(Measure(label,16)+34,170,490);
-            float labelX=Mathf.Clamp(spot.x,bar/2+18,w-bar/2-18);
-            if(spot.y>h-230 && (labelX<369 || labelX>w-310))spot.y-=80;
-            Box(labelX-bar/2,spot.y+20,bar,32,Fade(ink,.9f));
-            Text(labelX,spot.y+36,label,16,amber,TextAnchor.MiddleCenter,bar-12);
-            if(Vector3.Dot(camera.transform.forward,ship.Forward)>.5f)FlightSight(ScreenPoint(nose));
             Box(25,23,290,74,Fade(ink,.86f));Box(25,23,4,74,Colors[ship.sector]);
             Text(44,45,"ПЕРЕСЕЧЕНИЕ    /    "+Code(ship.sector),14,dim);
             Text(44,75,Names[ship.sector].ToUpperInvariant(),24,white);
-            Cockpit();
             WorldHud();
+            InstrumentTips();
             Box(w-472,20,126,42,QuickMap()?Fade(cyan,.25f):Fade(ink,.9f));
             Text(w-409,42,"M    КАРТА",16,cyan,TextAnchor.MiddleCenter);
             Box(w-340,20,132,42,QuickCamera()?Fade(cyan,.25f):Fade(ink,.9f));
@@ -370,21 +375,24 @@ namespace Gex
             Text(w-114,42,"F2    НАСТРОЙКИ",16,white,TextAnchor.MiddleCenter);
             Box(w-472,68,447,32,Fade(ink,.78f));
             Text(w-35,84,"F   МАГИСТРАЛЬ       G   АВТОПИЛОТ       H   ПОМОЩЬ",15,cyan,TextAnchor.MiddleRight);
-            Box(25,h-130,319,105,Fade(ink,.9f));
-            Text(42,h-104,Mode(),15,cyan);
-            Text(42,h-67,$"{game.speed:0} м/с",32,white);
-            Text(321,h-68,ship.mode==Guidance.Manual?$"тяга   {ship.throttle:0}":game.world.Flagship.Plan.size,15,dim,TextAnchor.MiddleRight);
-            Box(42,h-43,280,4,Fade(dim,.23f));Box(42,h-43,280*ship.boost,4,cyan);
-            Box(w-288,h-102,263,77,Fade(ink,.9f));
-            Text(w-269,h-79,game.Steering?"ПОЛЁТ ЗА КУРСОРОМ":game.CraftName.ToUpperInvariant()+"   /   "+game.world.Flagship.Plan.size,15,white);
-            Text(w-269,h-50,$"Пушки {game.Count(game.gun)}    Тяга {game.Count(game.engine)}    Щит {game.Count(game.shield)}",16,dim);
+            if(!game.cockpit || (!game.focused && !game.instruments.hideRepeaters && w/h>=1.55f))
+            {
+                Box(25,h-130,319,105,Fade(ink,.9f));
+                Text(42,h-104,Mode(),15,cyan);
+                Text(42,h-67,$"{game.speed:0} м/с",32,white);
+                Text(321,h-68,ship.mode==Guidance.Manual?$"тяга   {ship.throttle:0}":game.world.Flagship.Plan.size,15,dim,TextAnchor.MiddleRight);
+                Box(42,h-43,280,4,Fade(dim,.23f));Box(42,h-43,280*ship.boost,4,cyan);
+                Box(w-288,h-102,263,77,Fade(ink,.9f));
+                Text(w-269,h-79,game.Steering?"ПОЛЁТ ЗА КУРСОРОМ":game.CraftName.ToUpperInvariant()+"   /   "+game.world.Flagship.Plan.size,15,white);
+                Text(w-269,h-50,$"Пушки {game.Count(game.gun)}    Тяга {game.Count(game.engine)}    Щит {game.Count(game.shield)}",16,dim);
+            }
             string msg=ship.AtBoundary?"Граница сектора   /   выбери врата":
                 game.Count(game.engine)==0?"Проверь двигатели в доке или нажми 2":game.clock<game.until?game.notice:
                 ship.mode==Guidance.Highway?"F    Выход с магистрали":game.clock<9?"ЛКМ   Поворот     Shift + Пробел   Следование":"";
             if(msg.Length>0){Box(w/2-262,34,480,39,Fade(ink,.83f));Text(w/2-22,53,msg,16,white,TextAnchor.MiddleCenter,469);}
             if(game.help)
             {
-                Box(w/2-319,h/2-235,638,470,ink);
+                Box(w/2-319,h/2-235,638,515,ink);
                 Text(w/2-290,h/2-203,game.CraftName.ToUpperInvariant()+"    /    УПРАВЛЕНИЕ",22,cyan);
                 string[] rows={"W / S     Тяга и реверс       X     Тормоз       Tab     Форсаж",
                     "A / D     Влево и вправо       Shift     Вверх       C     Вниз",
@@ -394,7 +402,8 @@ namespace Gex
                     "F     Вход и выход с магистрали       Врата     Пролети сквозь",
                     "Пробел     Огонь       V     Камера       СКМ     Обзор       F2     Настройки",
                     "1 / 2 / 3    Модули     R    Центр сектора      F5 / F9    Запись / загрузка",
-                    "B   Мир    E   Док    K   К доку    J   Добыча    F12   Снимок"};
+                    "B   Мир    E   Док    K   К доку    J   Добыча    F12   Снимок",
+                    "F3    Экраны    F4    Приблизить    Home    Взгляд вперёд"};
                 for(int i=0;i<rows.Length;i++)Text(w/2-290,h/2-156+i*42,rows[i],17,white,TextAnchor.MiddleLeft,600);
             }
         }

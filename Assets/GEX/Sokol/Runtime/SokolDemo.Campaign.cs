@@ -39,14 +39,14 @@ namespace Gex
                 if(Campaign.TryRead(Slot(true),out var saved,out string status))
                 {
                     world=saved.world; flight=saved.flight; cockpit=saved.cockpit; fraction=saved.fraction;
-                    disabled=saved.disabled; autoDock=saved.pendingBerth-1;
+                    disabled=saved.disabled; autoDock=saved.pendingBerth-1; profiles=saved.profiles;
                     if(status.Contains("резерв")) Report(status);
                 }
                 else { autosave=false; Report(status); }
             }
             autoDue=world.tick+120;
             activeSession=true;
-            UpdateFittings();
+            InstallPanel(); UpdateFittings();
             Track();
         }
 
@@ -63,7 +63,7 @@ namespace Gex
                 Track();
                 var snapshot=new Campaign
                 {
-                    world=world,flight=flight,cockpit=cockpit,fraction=fraction,
+                    world=world,flight=flight,cockpit=panelsOpen?!outside:cockpit,profiles=profiles,fraction=fraction,
                     pendingBerth=flight.mode==Guidance.Pilot && flight.target.IsStation?autoDock+1:0,disabled=disabled
                 };
                 snapshot.Write(Slot(automatic));
@@ -81,7 +81,7 @@ namespace Gex
         {
             if(!Campaign.TryRead(Slot(false),out var saved,out string status))
             { Report(status); return; }
-            ReplaceSession(saved.world,saved.flight,saved.cockpit,saved.fraction,saved.disabled,saved.pendingBerth-1);
+            ReplaceSession(saved.world,saved.flight,saved.cockpit,saved.fraction,saved.disabled,saved.pendingBerth-1,saved.profiles);
             Report(status);
         }
         public void NewSession()
@@ -90,9 +90,10 @@ namespace Gex
             ReplaceSession(World.Found(seed),new FlightModel(),false,0);
             Report("Новая смена · Рубеж");
         }
-        void ReplaceSession(World next,FlightModel model,bool inside,float remainder,int switches=0,int berth=-1)
+        void ReplaceSession(World next,FlightModel model,bool inside,float remainder,int switches=0,int berth=-1,CockpitProfiles presets=null)
         {
             world=next; flight=model; flight.world=world;
+            profiles=presets??new CockpitProfiles(); InstallPanel();
             fraction=remainder; disabled=switches; autoDock=berth; rate=1;
             speed=flight.velocity.magnitude; autosave=true; autoDue=world.tick+120;
             distance=28; azimuth=0; elevation=11;
@@ -191,7 +192,7 @@ namespace Gex
         {
             if(!world.TakeHelm(id)) { Report(world.message); return; }
             disabled=0;
-            UpdateFittings(); Track(); SetView(cockpit); Report(world.message);
+            InstallPanel(); UpdateFittings(); Track(); SetView(cockpit); Report(world.message);
         }
 
         int Module(SokolModule item)=>item==gun?Goods.Gun:item==engine?Goods.Engine:Goods.Shield;
@@ -223,7 +224,7 @@ namespace Gex
 
         void Economy(float elapsed)
         {
-            if(world==null || mapOpen || settingsOpen) return;
+            if(world==null || mapOpen || settingsOpen || panelsOpen)return;
             Track();
             fraction+=elapsed*(deskOpen ? rate : 1);
             while(fraction>=1)

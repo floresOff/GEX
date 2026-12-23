@@ -41,7 +41,8 @@ namespace Gex
             return list[0];
         }
         public bool QuickDesk(){Dimensions();return new Rect(25,106,290,45).Contains(mouse);}
-        public bool QuickAction(){Dimensions();return new Rect(w/2-170,h-82,340,51).Contains(mouse) && HasAction;}
+        float ActionTop=>game.cockpit?(game.focused?h-93:159):h-82;
+        public bool QuickAction(){Dimensions();return new Rect(w/2-170,ActionTop,340,51).Contains(mouse) && HasAction;}
         bool HasAction=>game.InPort || game.nearestStation>=0 || game.nearestField>=0;
         void WorldHud()
         {
@@ -54,11 +55,11 @@ namespace Gex
                 bool mine=game.nearestField>=0 && game.nearestStation<0 && !game.InPort;
                 string action=game.InPort?"E    ОТСТЫКОВАТЬСЯ": mine ? "J    ДОБЫЧА   /   "+Goods.Name[wld.fields[game.nearestField].good] :
                     "E    СТЫКОВКА";
-                Box(w/2-170,h-82,340,51,QuickAction()?cyan:ink);
-                Box(w/2-170,h-82,4,51,cyan);
-                Text(w/2,h-57,action,17,QuickAction()?ink:cyan,TextAnchor.MiddleCenter,330);
+                Box(w/2-170,ActionTop,340,51,QuickAction()?cyan:ink);
+                Box(w/2-170,ActionTop,4,51,cyan);
+                Text(w/2,ActionTop+25,action,17,QuickAction()?ink:cyan,TextAnchor.MiddleCenter,330);
             }
-            if(game.help || game.InPort) return;
+            if(game.help || game.InPort || game.focused) return;
             foreach(var s in wld.sites)
             {
                 if(s.sector!=ship.sector || (ship.target.IsStation && ship.target.sector==s.sector &&

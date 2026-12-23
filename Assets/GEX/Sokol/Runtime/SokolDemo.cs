@@ -106,6 +106,7 @@ namespace Gex
         public void SetView(bool inside)
         {
             cockpit=inside;
+            if(!inside)Recenter();
             if(!view)view=GetComponent<Camera>();
             view.nearClipPlane=inside?.025f:.25f;
             view.fieldOfView=(inside?67:52)+Mathf.Clamp01(speed/700)*9;
@@ -114,12 +115,12 @@ namespace Gex
             if(ship.gameObject.activeSelf!=show) ship.gameObject.SetActive(show);
             float offset=IsSokol ? 1f : (world.Flagship.Plan.size switch { "M"=>1.9f, "L"=>3.1f, "XL"=>4.5f,_=>1.2f });
             var t=ship.transform;
-            if(inside)transform.SetPositionAndRotation(ship.pilotEye.position,ship.pilotEye.rotation);
+            if(inside)EyePose();
             else
             {
                 var look=t.rotation*Quaternion.Euler(elevation,azimuth,0);
                 var shift=Vector3.ClampMagnitude(flight.velocity-t.forward*Vector3.Dot(flight.velocity,t.forward),80)*.014f;
-                transform.SetPositionAndRotation(t.position+t.up*1.6f-look*Vector3.forward*(distance*offset)-shift,look);
+                transform.SetPositionAndRotation(t.position+t.up*(IsSokol?1.6f:offset*2.7f)-look*Vector3.forward*(distance*offset)-shift,look);
             }
             if(space)space.Follow(transform.position,clock);
         }
@@ -202,7 +203,7 @@ namespace Gex
             if(Steering==active)return;
             Steering=active;
             flight.helm.Center();
-            if(active) { azimuth=0;elevation=11;SetView(cockpit); }
+            if(active) { Recenter();azimuth=0;elevation=11;SetView(cockpit); }
             Cursor.lockState=active?CursorLockMode.Locked:CursorLockMode.None;
             Cursor.visible=!active;
         }
@@ -255,7 +256,7 @@ namespace Gex
         }
         void OnApplicationFocus(bool focus)
         {
-            if(!focus){presses.Clear();SetMouse(false);}
+            if(!focus){presses.Clear();panelBurn=false;SetMouse(false);}
         }
         void Update()
         {
@@ -264,7 +265,7 @@ namespace Gex
                 Economy(Mathf.Min(Time.deltaTime,.25f));
                 ReadControls();
             }
-            finally {presses.Clear();}
+            finally {presses.Clear();hud?.RefreshPanel();}
         }
         void ReadControls()
         {
@@ -281,6 +282,18 @@ namespace Gex
             }
             if(Tap(Key.F12) || (!Steering && m!=null && m.leftButton.wasPressedThisFrame && hud.QuickPhoto()))
             { Photograph();waitForRelease=true;return; }
+            if(panelsOpen)
+            {
+                if(Tap(Key.Escape)){FinishPanel(false);return;}
+                if(Tap(Key.F3) || Tap(Key.Enter)){FinishPanel(true);return;}
+                int n=draft.screens.Length;
+                if(Tap(Key.Tab) || Tap(Key.RightArrow))screenIndex=(screenIndex+1)%n;
+                if(Tap(Key.LeftArrow))screenIndex=(screenIndex+n-1)%n;
+                for(int i=0;i<n;i++)if(Tap((Key)((int)Key.Digit1+i)))screenIndex=i;
+                hud.InputDesk();
+                return;
+            }
+            if(Tap(Key.F3) && !mapOpen){Configure();return;}
             if(Tap(Key.F5)) { Store(); return; }
             if(Tap(Key.F9)) { Restore(); return; }
             if(Tap(Key.F2) && !deskOpen){Settings(!settingsOpen);return;}
@@ -306,6 +319,7 @@ namespace Gex
             if(Tap(Key.Escape))
             {
                 if(mapOpen)Map(false);
+                else if(cockpit && LookingAround){Recenter();SetView(true);}
                 else if(help)help=false;
                 else if(Steering)SetMouse(false);
                 else Settings(true);
@@ -318,9 +332,18 @@ namespace Gex
                 else hud.InputMap();
                 return;
             }
-            if(m!=null && !m.leftButton.isPressed)waitForRelease=false;
+            if(Tap(Key.F4)){FocusPanel();return;}
+            if(cockpit && Tap(Key.Home)){Recenter();SetView(true);return;}
+            if(m!=null && !m.leftButton.isPressed){waitForRelease=false;panelBurn=false;}
+            if(cockpit && !Steering && !help && m!=null && hud.InputGlass(!waitForRelease))
+            {
+                waitForRelease=true;
+                if(deskOpen || panelsOpen || mapOpen || settingsOpen)return;
+            }
             if(m!=null && !Steering && m.leftButton.wasPressedThisFrame && !waitForRelease)
             {
+                if(cockpit && hud.QuickFocus()){FocusPanel();return;}
+                if(cockpit && hud.QuickEditor()){Configure();return;}
                 if(hud.QuickDesk()){Desk(true);return;}
                 if(hud.QuickAction()){if(nearestField>=0 && nearestStation<0 && !InPort)Mine();else Berth();return;}
                 if(hud.QuickMap()){Map(true);return;}
@@ -350,11 +373,7 @@ namespace Gex
                 SetMouse(false);
                 if(Count(engine)>0)flight.Join();else Say("Нет двигателей");
             }
-            if(Tap(Key.Z))
-            {
-                flight.Cancel();flight.assist=!flight.assist;
-                Say(flight.assist?"Стабилизация включена":"Свободный дрейф");
-            }
+            if(Tap(Key.Z))ToggleAssist();
             if(Tap(Key.T))
             {
                 flight.Cancel();
@@ -371,7 +390,8 @@ namespace Gex
                 bool held=m.leftButton.isPressed;
                 var pointer=m.position.ReadValue();
                 bool wasSteering=Steering;
-                Capture(mouseSteering || (held && !waitForRelease));
+                Look(m);
+                Capture(mouseSteering || (held && !waitForRelease && !focused && !m.middleButton.isPressed));
                 if(Steering && !wasSteering && held)
                 {
                     var nose=(Vector2)view.WorldToScreenPoint(flight.position+flight.Forward*1700);
@@ -389,7 +409,7 @@ namespace Gex
                 if(!cockpit)distance=Mathf.Clamp(distance-m.scroll.ReadValue().y*.027f,18,80);
             }
             var strafe=new Vector2(Axis(Key.D,Key.A),(shift && !suppressFire?1:0)-(Held(Key.C)?1:0));
-            Simulate(dt,Axis(Key.W,Key.S),turn,strafe,Held(Key.Tab),Held(Key.X));
+            Simulate(dt,Axis(Key.W,Key.S),turn,strafe,Held(Key.Tab)||panelBurn,Held(Key.X));
             SetView(cockpit);
         }
         void OnGUI(){hud?.Draw();}
