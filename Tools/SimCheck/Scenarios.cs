@@ -146,6 +146,36 @@ static class Scenarios
         Console.WriteLine("OK oil mining, refinery, fuel synthesis, yards, pumps, cargo and tank ledger");
     }
 
+    static void CheckNavigation()
+    {
+        var w=World.Found(217);
+        var ship=w.ships.First(v=>v.hull==Hull.Courier);
+        var captain=w.people[ship.captain];
+        foreach(var treaty in w.treaties)treaty.value=50;
+        Array.Clear(w.danger,0,w.danger.Length);
+        w.danger[4]=90;w.storm=4;
+        captain.fatigue=0;captain.courage=100;captain.ambition=95;
+        ship.sector=0;ship.pos=default;
+        var risky=w.Plot(ship,5,default);
+        captain.courage=0;captain.ambition=5;
+        var safe=w.Plot(ship,5,default);
+        Console.WriteLine($"route {string.Join("-",risky.path)} {risky.seconds}s {risky.style} vs {string.Join("-",safe.path)} {safe.seconds}s {safe.style}");
+        Check(risky.Express && risky.Next==4 && safe.Next==1 && safe.exposure<risky.exposure &&
+            safe.seconds>risky.seconds && safe.fastest==risky.seconds,"exposure changes path");
+        foreach(var v in new[]{ship,w.ships.First(v=>v.hull==Hull.Heavy)})
+        for(int start=0;start<Atlas.Count;start++)
+        for(int goal=0;goal<Atlas.Count;goal++)
+        {
+            v.sector=start;v.pos=Atlas.Port[start];
+            var r=w.Plot(v,goal,Atlas.Port[goal]);
+            Check(r.path[0]==start && r.End==goal && r.path.Distinct().Count()==r.path.Length &&
+                r.fastest<=r.seconds && (v.Radius<=16 || r.lanes==0),"loop-free itinerary");
+            for(int j=1;j<r.path.Length;j++)
+                Check(Atlas.Links[r.path[j-1]].Contains(r.path[j]),"navigation pair");
+        }
+        Console.WriteLine("OK 1352 complete itineraries with ship size, threat and geometry");
+    }
+
     public static void CheckAll()
     {
         for(int p=0;p<Atlas.Count;p++)
@@ -164,6 +194,7 @@ static class Scenarios
             Check(Raw(g) || Plans.Source(g)>=0,"source "+Name[g]);
         CheckGraduation();
         CheckFuel();
+        CheckNavigation();
         CheckPassages();
         var w=World.Found();
         w.Validate();

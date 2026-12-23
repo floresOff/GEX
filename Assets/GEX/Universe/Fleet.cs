@@ -36,19 +36,21 @@ namespace Gex.Universe
 
         bool Move(Vessel v,Person p)
         {
-            Aim(v,out int sector);
+            var destination=Aim(v,out int sector);
+            int target=TargetBerth(v);
+            if(target==0)return true;
+            NavigateLeg(v,target,sector,destination);
             v.dock=-1;
             int speed=Cruise(v,p);
             if(sector!=v.sector)
             {
                 v.berth=0;
-                int next=Atlas.Step(v.sector,sector);
-                if(Approach(v,GatePoint(v,v.sector,next,false),speed,true))
-                    Transit(v,p,next,GatePoint(v,next,v.sector,true));
+                int next=v.route.Next;
+                if(v.route.Express)FollowStream(v,p,speed);
+                else if(Approach(v,GatePoint(v,v.sector,next,false),speed,true))
+                    EnterNext(v,p,GatePoint(v,next,v.sector,true),false);
                 return false;
             }
-            int target=TargetBerth(v);
-            if(target==0)return true;
             var center=target<0?fields[-target-1].pos:sites[target-1].pos;
             return Approach(v,Rendezvous(v,target,center),speed);
         }
@@ -264,7 +266,7 @@ namespace Gex.Universe
             old.hold=true; old.task=Activity.Standby; old.rendezvous=next.rendezvous=0;
             var berth=ChooseBerth(old,dock+1,sites[dock].pos,ships);
             if((berth-old.pos).Length<80)old.anchor=berth=sites[dock].pos*2-berth;
-            next.berth=0;
+            next.berth=0;next.route=new Itinerary();
             var playerPosition=old.pos;
             old.last=old.pos=berth;
             next.task=Activity.Idle; next.hold=true;

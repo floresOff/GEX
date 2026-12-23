@@ -28,6 +28,7 @@ namespace Gex.Universe
             {
                 if(!v.Active)continue;
                 v.last=v.pos;
+                v.sweep=0;
                 traffic[v.sector].Add(v);
             }
         }
@@ -91,6 +92,47 @@ namespace Gex.Universe
             time=Math.Min(1,closing/Math.Max(.000001f,Length2(relative)));
             return Length2(separation+relative*time)<gap*gap;
         }
+        const int CurveChecks=8;
+        static bool CrossesBend(Place start,Place motion,Vessel other,float gap,out float time)
+        {
+            time=0;
+            if(other.sweep==0 || Length2(start-other.last)>1600*1600)return false;
+            var a=start-other.last;
+            for(int i=1;i<=CurveChecks;i++)
+            {
+                float t=(float)i/CurveChecks;
+                var b=start+motion*t-other.Sample(t);
+                if(Intersects(a,b-a,gap+2,out float u))
+                {
+                    time=(i-1+u)/CurveChecks;return true;
+                }
+                a=b;
+            }
+            return false;
+        }
+        bool LaneFree(Vessel v,Place point,float from,float to)
+        {
+            if(!Clear(v,point-v.pos,out _,out _))return false;
+            var a=v.pos;
+            for(int i=1;i<=CurveChecks;i++)
+            {
+                float t=(float)i/CurveChecks;
+                var b=i==CurveChecks?point:GreatRing.Point(v.sector,GreatRing.Parameter(v.sector,from+(to-from)*t,v.rail),v.rail);
+                foreach(var s in LocalStations(v.sector))
+                    if(Intersects(a-s.pos,b-a,v.Radius+(s.id<Atlas.Count?155:103),out _))return false;
+                foreach(var other in traffic[v.sector])
+                {
+                    if(other==v || other.sector!=v.sector || !other.Active || Length2(a-other.last)>1300*1300)continue;
+                    float gap=v.Radius+other.Radius+9;
+                    var first=a-other.Sample(t-1f/CurveChecks);
+                    var last=b-other.Sample(t);
+                    if(Intersects(first,last-first,gap,out _))return false;
+                }
+                a=b;
+            }
+            return true;
+        }
+
         bool Clear(Vessel v,Place motion,out Place hazard,out float clearance)
         {
             float earliest=2;
@@ -111,6 +153,10 @@ namespace Gex.Universe
                 var velocity=other.pos-other.last;
                 var relative=motion-velocity;
                 float gap=radius+other.Radius+6;
+                if(CrossesBend(v.pos,motion,other,gap,out float bend) && bend<earliest)
+                {
+                    earliest=bend;hazard=other.Sample(bend);clearance=gap;continue;
+                }
                 if(Math.Abs(offset.x)>gap+Math.Abs(relative.x) || Math.Abs(offset.z)>gap+Math.Abs(relative.z) ||
                     Math.Abs(offset.y)>gap+Math.Abs(relative.y))continue;
                 if(!Intersects(offset,relative,gap,out float t) || t>=earliest)continue;
@@ -200,7 +246,8 @@ namespace Gex.Universe
             {
                 if(other==v || other.sector!=next || !other.Active)continue;
                 float gap=v.Radius+other.Radius+8;
-                if(Length2(other.last-exit)<gap*gap || Intersects(other.last-exit,other.pos-other.last,gap,out _))
+                if(Length2(other.last-exit)<gap*gap || Intersects(other.last-exit,other.pos-other.last,gap,out _) ||
+                    CrossesBend(exit,default,other,gap,out _))
                     return false;
             }
             return true;

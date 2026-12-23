@@ -81,6 +81,8 @@ static class TrafficAudit
         }
         world.Validate();
         Console.WriteLine($"seed={seed} t={steps} fleetSeconds={all} moving={moving} idleNoWork={idle} arrivals={world.ledger.voyages} launches={world.ledger.launches}");
+        var stats=world.ledger;
+        Console.WriteLine($"plans={stats.plotted} detours={stats.detours} risks={stats.risks} recalculated={stats.recharted} hostile={stats.hostileRuns} forward={stats.railForward} back={stats.railBack} leave={stats.railFallback}");
         Console.WriteLine($"sidesteps={world.ledger.sidesteps} yields={world.ledger.yields} gateHolds={world.ledger.gateHolds}");
         Console.WriteLine($"clearance moving={near} headOn={headOn} gate={closeGate} idlePairs={anchored} stations={fixedNear}");
         Console.WriteLine($"legs={legs} over240={stuck} longest={maxLeg} departingEmpty={empty} embark={fares} routes={routes} externalLoss={loss} subsidized={discount}");

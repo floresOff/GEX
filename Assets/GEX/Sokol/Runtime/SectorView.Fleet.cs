@@ -77,7 +77,7 @@ namespace Gex
                     continue;
                 }
                 if(!obj.activeSelf)obj.SetActive(true);
-                var p=Vector3.Lerp(v.last.Vector(),v.pos.Vector(),game.fraction);
+                var p=v.Sample(game.fraction).Vector();
                 var forward=v.facing.Vector();
                 if(forward.sqrMagnitude<.01f) forward=Vector3.forward;
                 var q=Quaternion.LookRotation(forward,Mathf.Abs(forward.y)>.99f?Vector3.right:Vector3.up);

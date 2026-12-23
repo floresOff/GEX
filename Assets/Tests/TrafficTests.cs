@@ -14,6 +14,32 @@ public class TrafficTests
         return Place.Dot(point,point);
     }
     [Test]
+    public void CourageAndStormChooseDifferentGatesForTheSameDestination()
+    {
+        var world=World.Found(217);
+        var ship=world.ships.First(v=>v.hull==Hull.Courier);
+        ship.sector=0;ship.pos=default;
+        var pilot=world.people[ship.captain];
+        foreach(var treaty in world.treaties)treaty.value=50;
+        Array.Clear(world.danger,0,world.danger.Length);
+        world.danger[4]=90;world.storm=4;
+        pilot.fatigue=0;pilot.courage=100;pilot.ambition=95;
+        var urgent=world.Plot(ship,5,default);
+        pilot.courage=0;pilot.ambition=5;
+        var careful=world.Plot(ship,5,default);
+        Assert.IsTrue(urgent.Express);
+        Assert.AreEqual(4,urgent.Next);
+        Assert.AreEqual(TravelStyle.Risk,urgent.style);
+        Assert.AreEqual(1,careful.Next);
+        Assert.AreEqual(TravelStyle.Careful,careful.style);
+        Assert.Less(careful.exposure,urgent.exposure);
+        Assert.Greater(careful.seconds,urgent.seconds);
+        Assert.AreEqual(urgent.seconds,careful.fastest);
+        var heavy=world.ships.First(v=>v.hull==Hull.Heavy);
+        Assert.AreEqual(0,world.Plot(heavy,5,default).lanes);
+    }
+
+    [Test]
     public void CrossingTrafficReservesTheSweptSpaceAndMinersUseDifferentFaces()
     {
         var world=World.Found(70419);

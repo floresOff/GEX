@@ -130,6 +130,16 @@ namespace Gex.Universe
                 Require(ships[v.id]==v && (uint)v.sector<Atlas.Count && v.load>=0 && v.load<=v.quantity &&
                     (uint)v.home<sites.Count && (uint)v.hull<Plans.Ships.Length && v.owner>=0 && v.owner<=Player,"vessel");
                 Require(v.rendezvous>=0 && v.rendezvous<=sites.Count && (v.rendezvous==0 || (v.owner==Player && v.hold && v.captain>=0)),"return order");
+                Require(v.route!=null && v.route.path!=null && v.route.path.Length<=Atlas.Count &&
+                    (v.route.path.Length==0 || (uint)v.route.cursor<v.route.path.Length) && (v.rail==0 ||
+                    (v.route.Direction==v.rail && v.laneT>=0 && v.laneT<=1 && v.route.path[v.route.cursor]==v.sector)) &&
+                    (!v.riding || v.rail!=0),"itinerary");
+                for(int i=0;i<v.route.path.Length;i++)
+                {
+                    var path=v.route.path;
+                    Require((uint)path[i]<Atlas.Count && (i==0 || Atlas.Distance(path[i-1],path[i])==1),"route gate");
+                    if((v.route.lanes&(1<<i))!=0)Require(i+1<path.Length && Atlas.RingEdge(path[i],path[i+1]) && v.Radius<=16,"express lane");
+                }
                 if(v.captain>=0) Require(people[v.captain].ship==v.id,"duplicate captain");
                 if(v.passenger>=0)
                 {

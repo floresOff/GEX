@@ -115,13 +115,12 @@ namespace Gex.Universe
         {
             if(tick<v.nextIncident || v.Plan.duty==Duty.Escort) return;
             int host=Atlas.Rulers[v.sector];
-            int affinity=Affinity(v.owner,host);
-            int risk=Math.Max(3,danger[v.sector]-protection[v.sector]/2+Math.Max(0,-affinity)+(storm==v.sector ? 76 : 0)
-                -p.skill/6-v.fittings[Shield]*3);
+            int risk=Threat(v,v.sector);
             if(risk==0 || Roll(1400)>=risk) return;
             int damage=8+Roll(22);
             v.health=Math.Max(12,v.health-damage); v.wait=4+Roll(10);
             v.nextIncident=tick+90;
+            p.hitSector=v.sector;p.carefulUntil=tick+Day;
             p.fatigue=Math.Min(100,p.fatigue+15);
             var pair=Pair(v.owner,host);
             if(pair!=null) pair.conflict++;

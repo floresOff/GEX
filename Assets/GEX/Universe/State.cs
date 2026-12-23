@@ -51,6 +51,16 @@ namespace Gex.Universe
         public float spentRange;
         // A positive berth refers to station+1, a negative one to -(deposit+1).
         public int berth, yielding, pace;
+        public Itinerary route=new Itinerary();
+        public int rail, blockedRail, sweep;
+        public bool riding;
+        public float laneT, meterStart, meterEnd;
+        public Place Sample(float fraction)
+        {
+            if(sweep==0)return last+(pos-last)*fraction;
+            float m=meterStart+(meterEnd-meterStart)*fraction;
+            return GreatRing.Point(sector,GreatRing.Parameter(sector,m,sweep),sweep);
+        }
         public Place anchor;
         public int Radius=>hull switch
         {
@@ -80,6 +90,7 @@ namespace Gex.Universe
         public int family, kin=-1, friend=-1, trust, relation, skill, courage, empathy, ambition, fatigue, wealth;
         public int influence, jobs, lastMove, nextChoice, preferred=-1, vote, portrait;
         public bool followed;
+        public int carefulUntil, hitSector;
         public int reservation, openBoarding; // Carrier ID + 1 and time open to scheduled liners.
         public string name, memory, previous;
         public Profession job;
@@ -125,6 +136,7 @@ namespace Gex.Universe
             construction=new long[Goods.Count], losses=new long[Goods.Count], delivered=new long[Goods.Count];
         public long money, transitPaid, dispensed, pumpIncome;
         public int fills, dryTanks, sidesteps, yields, gateHolds;
+        public int plotted, detours, risks, direct, recharted, railForward, railBack, railFallback, hostileRuns;
         public int voyages, batches, commissions, launches, retirements, migrations, ballots, incidents, fulfilled, hires, charters;
     }
 
