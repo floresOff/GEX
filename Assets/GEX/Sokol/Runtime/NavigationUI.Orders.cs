@@ -189,12 +189,15 @@ namespace Gex
                     v.task==Activity.Scout?sim.bands[v.prospect].Name:
                     v.escorted!=0?sim.ships[v.escorted-1].CallSign:target<0?"—":sim.sites[target].name);
                 PairLine(x,459,b,"Груз",v.goods<0?"—":Goods.Name[v.goods]+"   "+v.load+"/"+v.quantity);
-                PairLine(x,492,b,"Рейсов",v.trips.ToString());
+                PairLine(x,492,b,"Рейсы  /  пробег",v.trips.ToString("N0")+"   /   "+(v.miles/1000).ToString("N0")+" км");
                 PairLine(x,525,b,"Доход корабля",Money(v.profit),v.profit>=0?mint:bad);
                 if(v.dock>=0)
                     PairLine(x,565,b,"Причал",sim.sites[v.dock].name,cyan);
                 if(v.passenger>=0)
                     PairLine(x,596,b,"Пассажир",sim.people[v.passenger].name,cyan);
+                else if(!own)
+                    PairLine(x,596,b,"До ТО  /  заменено",Mathf.Max(0,100-v.WearPercent)+"%   /   "+v.services+" мод.",
+                        v.WearPercent>=100?amber:mint);
                 if(v.captain>=0)Btn(x,End-106,b*.49f,"Профиль капитана",()=>Profile(v.captain));
                 else if(own && v.Active)Btn(x,End-106,b*.49f,"Нанять капитана",()=>Recruit(v.id,-1),true);
                 Btn(x+b*.51f,End-106,b*.49f,"Перехватить курс",v.Active?()=>game.SetCourse(Destination.For(v)):null);

@@ -5,14 +5,10 @@ namespace Gex.Universe
 {
     public sealed partial class World
     {
-        // A ministry orders against its working fleet plus ships already under construction.
-        // Which hull meets a role depends on the state of the war and the stock at this yard.
-        bool FleetRequest(Station yard,out Hull design)
+        // Procurement and retirement use the same local demand and pending builds.
+        void FleetNeeds(int f,int[] supply,int[] wanted)
         {
-            design=Hull.Courier;
-            int f=yard.owner;
             var state=nations[f];
-            int[] supply=new int[7], wanted=new int[7];
             int facilities=0, works=0, refineries=0, passengers=0,unfilled=0;
             foreach(var v in ActiveShips)if(v.owner==f)supply[(int)v.Plan.duty]++;
             foreach(var site in sites)
@@ -34,6 +30,15 @@ namespace Gex.Universe
             wanted[(int)Duty.Build]=1+n/3+Math.Min(works,2);
             wanted[(int)Duty.Transport]=Math.Max(3,n+Math.Min(3,passengers/5));
             wanted[(int)Duty.Escort]=Math.Max(5,n*2+2+state.security/21+(state.campaign>0?5:0));
+        }
+
+        bool FleetRequest(Station yard,out Hull design)
+        {
+            design=Hull.Courier;
+            int f=yard.owner;
+            var state=nations[f];
+            int[] supply=new int[7], wanted=new int[7];
+            FleetNeeds(f,supply,wanted);
             int best=0;
             for(int i=0;i<Plans.Ships.Length;i++)
             {

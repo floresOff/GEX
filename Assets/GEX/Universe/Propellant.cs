@@ -160,6 +160,8 @@ namespace Gex.Universe
         void DrainAtRetirement(Vessel v,Station port)
         {
             int good=v.Plan.energy;
+            // The partly spent unit is burned during shutdown. Only whole units return.
+            if(v.spentRange>0 && v.fuel>0){v.fuel--;ledger.used[good]++;}
             int recovered=Math.Min(v.fuel,Demand(port,good));
             port.stock[good]+=recovered;
             ledger.losses[good]+=v.fuel-recovered;

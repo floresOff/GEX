@@ -144,7 +144,8 @@ namespace Gex.Universe
             int roll=Roll(1400);
             if(roll>=risk || Intercept(v,roll))return;
             int damage=8+Roll(22);
-            v.health=Math.Max(12,v.health-damage); v.wait=4+Roll(10);
+            int remaining=Math.Max(12,v.health-damage);
+            v.damageTaken+=v.health-remaining;v.health=remaining; v.wait=4+Roll(10);
             v.nextIncident=tick+90;
             p.hitSector=v.sector;p.carefulUntil=tick+Day;
             p.fatigue=Math.Min(100,p.fatigue+15);
@@ -160,39 +161,6 @@ namespace Gex.Universe
             ledger.incidents++;
             p.Remember((ambush?"Нападение у врат · ":"Магнитная буря · ")+Atlas.Names[v.sector]);
             News(v.CallSign+" · задержка на переходе, корпус "+v.health+"%",v.sector,-1,p.id,4);
-        }
-
-        void Repair(Vessel v)
-        {
-            var p=people[v.captain];
-            p.plan=Intention.Recover;
-            foreach(var site in sites)
-            {
-                if(site.sector!=v.sector || site.Building || site.paused || !Allowed(site.owner,v.owner,Metal) ||
-                    site.Free(Metal)<3 || site.Free(Cell)<2 || (site.owner==Player && v.owner!=Player)) continue;
-                int price=site.owner==v.owner ? 0 : Ask(site,Metal,v.owner)*2+Ask(site,Cell,v.owner);
-                if(Available(v.owner)<price) continue;
-                Transfer(v.owner,site.owner,price);
-                site.stock[Metal]-=2; site.stock[Cell]--;
-                ledger.used[Metal]+=2; ledger.used[Cell]++;
-                site.balance+=price;
-                v.health=100;
-                v.profit-=price;
-                p.Remember("Ремонт · "+site.name);
-                v.wait=12; v.task=Activity.Idle;
-                return;
-            }
-            // No local parts. Limp to the nearest sector with a stocked supplier.
-            int distance=int.MaxValue, goal=-1;
-            foreach(var site in sites)
-            {
-                if(site.Building || site.paused || site.sector==v.sector || site.Free(Metal)<3 || site.Free(Cell)<2 ||
-                    !Allowed(site.owner,v.owner,Metal)) continue;
-                int d=Atlas.Distance(v.sector,site.sector);
-                if(d<distance) { goal=site.id; distance=d; }
-            }
-            if(goal<0) { v.wait=10; return; }
-            v.task=Activity.Returning; v.goal=goal;
         }
 
         // The invoice is paid only for an actual foreign crossing. The owner of a captured

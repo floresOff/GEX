@@ -8,6 +8,7 @@ static class Program
 {
     static int Main(string[] args)
     {
+        if(args.Length==3 && args[0]=="supply"){ SupplyStudy.Run(int.Parse(args[1]),args[2]);return 0; }
         if(args.Length==4 && args[2]=="history"){ HistoryStudy.Run(int.Parse(args[0]),int.Parse(args[1]),args[3]);return 0; }
         Scenarios.CheckAll();
         int n=args.Length==0 ? 3600 : int.Parse(args[0]);

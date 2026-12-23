@@ -7,8 +7,8 @@ namespace Gex
 {
     public sealed partial class NavigationUI
     {
-        int flightFilter,chartPilot=-1,rateBeforePreview;
-        static readonly string[] flightFilters={"Все рейсы","Конвои","Риск","Обход","Фронт"};
+        int flightFilter,chartPilot=-1;
+        static readonly string[] flightFilters={"Все рейсы","Конвои","Риск","Обход","Фронт","Обслуживание"};
         bool Listed(Vessel v)
         {
             if(fleetMode==0)return v.owner==Atlas.Player;
@@ -20,6 +20,7 @@ namespace Gex
                 2=>v.route.Active && v.route.style==TravelStyle.Risk && v.wing==0,
                 3=>v.route.Active && v.route.style==TravelStyle.Careful && v.wing==0,
                 4=>v.campaign!=0,
+                5=>v.task==Activity.Service || v.task==Activity.Decommission || v.owner!=Atlas.Player && v.WearPercent>=100,
                 _=>v.route.Active || v.campaign!=0 || v.wing!=0 || v.escorted!=0
             };
         }
@@ -47,6 +48,14 @@ namespace Gex
                 if(vessel==craft.id)found=true;
                 fleet.Add(craft);
             }
+            if(flights && flightFilter==5)
+                fleet.Sort((a,b)=>
+                {
+                    int Rank(Vessel s)=>s.task==Activity.Decommission?2:s.task==Activity.Service?1:0;
+                    int c=Rank(b).CompareTo(Rank(a));
+                    if(c==0)c=b.WearPercent.CompareTo(a.WearPercent);
+                    return c==0?a.id.CompareTo(b.id):c;
+                });
             // Keep the inspected vessel selected across sector crossings and filter changes
             // caused by time advancing. Never silently target a different ship under the cursor.
             if(!found && (uint)vessel<sim.ships.Count && sim.ships[vessel].Active && fleetMode!=0)
@@ -69,7 +78,8 @@ namespace Gex
                 Row(30,y,298,57,vessel==craft.id,()=>{vessel=craft.id;shipPage=0;scroll[1]=0;});
                 Text(44,y+18,craft.CallSign,16,white,Left,132);
                 Text(312,y+18,craft.id==sim.personalShip?"Пилот":Names[craft.sector],14,dim,RightAlign,136);
-                Text(44,y+41,flights?sim.RouteName(craft):craft.Plan.name,15,
+                Text(44,y+41,flights && flightFilter==5?Sim.Tasks[(int)craft.task]+"  ·  "+craft.WearPercent+"% ресурса":
+                    flights?sim.RouteName(craft):craft.Plan.name,15,
                     craft.campaign>0?bad:craft.wing!=0 || craft.escorted!=0 || craft.owner==Atlas.Player?mint:dim,Left,269);
             });
             return true;
@@ -109,7 +119,6 @@ namespace Gex
         public void EndRoutePreview()=>chartPilot=-1;
         void ShowPlan(Vessel v)
         {
-            rateBeforePreview=game.rate;
             game.Map(true);
             chartPilot=v.id;Home();
             layer=v.campaign!=0?5:1;

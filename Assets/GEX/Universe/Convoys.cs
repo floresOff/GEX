@@ -177,7 +177,9 @@ namespace Gex.Universe
             var guard=ships[leader.wing-1];
             if(guard.sector!=leader.sector || Length2(guard.pos-leader.pos)>180*180)return false;
             ledger.defended++;
-            guard.health=Math.Max(15,guard.health-2-Roll(8));
+            int remaining=Math.Max(15,guard.health-2-Roll(8));
+            guard.damageTaken+=guard.health-remaining;
+            guard.health=remaining;
             var pilot=people[guard.captain];
             pilot.fatigue=Math.Min(100,pilot.fatigue+6);
             pilot.Remember("Прикрыл "+leader.CallSign+" · "+Atlas.Names[leader.sector]);

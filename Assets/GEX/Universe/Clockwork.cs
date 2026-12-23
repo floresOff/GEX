@@ -68,7 +68,7 @@ namespace Gex.Universe
             Require(sites.Count>=Atlas.Count && sites.Count<=Atlas.Count*20 && ships.Count>0,"world size");
             Require(bank.Length==Player+1 && people.Count>0 && treaties.Count==Atlas.Nations*(Atlas.Nations-1)/2,"polities");
             Require(personalShip>=0 && personalShip<ships.Count && Flagship.owner==Player && Flagship.captain<0,"flagship");
-            Require(ships.Count-ledger.retirements==ActiveShips.Count,"active fleet index");
+            Require(ships.Count-ledger.retirements==ActiveShips.Count && ledger.dismantled+ledger.wrecks<=ledger.retirements,"active fleet index");
             Require(danger.Length==Atlas.Count && protection.Length==Atlas.Count,"sector data");
             ValidateBelts();
             for(int s=0;s<Atlas.Count;s++)Require(sites[s].sector==s,"missing main port");
@@ -136,6 +136,10 @@ namespace Gex.Universe
                 Require(ships[v.id]==v && (uint)v.sector<Atlas.Count && v.load>=0 && v.load<=v.quantity &&
                     (uint)v.home<sites.Count && (uint)v.hull<Plans.Ships.Length && v.owner>=0 && v.owner<=Player,"vessel");
                 Require(v.rendezvous>=0 && v.rendezvous<=sites.Count && (v.rendezvous==0 || (v.owner==Player && v.hold && v.captain>=0)),"return order");
+                Require(v.lastService>=0 && v.lastService<=v.Wear && v.damageTaken>=0 && v.services>=0 && v.priorWear>=0,"maintenance history");
+                if(v.task==Activity.Service || v.task==Activity.Decommission)
+                    Require(v.captain>=0 && v.load==0 && v.passenger<0 && (uint)v.goal<sites.Count && v.goods<0 &&
+                        (v.task!=Activity.Decommission || v.owner!=Player),"service trip");
                 Require(v.task!=Activity.Scout || ((uint)v.prospect<bands.Count && v.goods<0 && v.load==0),"scout");
                 Require(v.route!=null && v.route.path!=null && v.route.path.Length<=Atlas.Count &&
                     (v.route.path.Length==0 || (uint)v.route.cursor<v.route.path.Length) && (v.rail==0 ||

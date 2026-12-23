@@ -45,6 +45,70 @@ public class GraduationTests
     }
 
     [UnityTest]
+    public IEnumerator ArchiveForkKeepsTheOriginalPilotAndClock()
+    {
+        yield return SceneManager.LoadSceneAsync("Assets/GEX/Sokol/SokolFlight.unity");
+        yield return null;
+        var demo=Camera.main.GetComponent("SokolDemo");
+        var type=demo.GetType();
+        object Call(string method,params object[] args)=>type.GetMethod(method).Invoke(demo,args);
+        object Prop(string name)=>type.GetProperty(name).GetValue(demo);
+        World Current()=>(World)type.GetField("world").GetValue(demo);
+        string root=Path.Combine(Application.temporaryCachePath,"GexTests",System.Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        type.GetField("testDirectory").SetValue(demo,root);
+        var rate=type.GetField("rate");
+        string source=Path.Combine(root,"31415-00000020-report.gex");
+        string auto=Path.Combine(root,"belts.auto"),manual=Path.Combine(root,"belts.save");
+        string experiments=Path.Combine(root,"Experiments"),copy=Path.Combine(experiments,"case-31415-20.save");
+        try
+        {
+            Call("Graduate");
+            Call("CityDesk");
+            var pilot=Current().pilot.name;
+            long credits=Current().Cash;
+            Assert.IsTrue((bool)Call("Store",false));
+            File.Copy(manual,auto);
+            var original=File.ReadAllBytes(manual);
+            var foreign=World.Graduate("Алекс Вега","Орбита",0,0,0,31415);
+            foreign.Advance(20);
+            var json=JsonUtility.ToJson(foreign);
+            File.WriteAllText(source,json);
+            type.GetProperty("archiveFiles").SetValue(demo,new[]{source});
+            Assert.IsTrue((bool)Call("InspectArchive",0));
+            Assert.IsTrue((bool)Prop("Observing"));
+            Assert.AreEqual("Алекс Вега",Current().pilot.name);
+            Assert.AreEqual(0,rate.GetValue(demo));
+            Call("Map",true);Call("Desk",true);
+            Assert.AreEqual(0,rate.GetValue(demo));
+            Assert.AreEqual(20,Current().tick);
+            Current().Step();
+            Assert.IsFalse((bool)Call("Store",true));
+            Assert.IsTrue((bool)Call("Store",false));
+            Assert.IsTrue(File.Exists(copy));
+            Current().Advance(2);
+            Call("Restore");
+            Assert.AreEqual(21,Current().tick);
+            Assert.AreEqual(0,rate.GetValue(demo));
+            Call("ReturnToCampaign");
+            Assert.IsFalse((bool)Prop("Observing"));
+            Assert.AreEqual(pilot,Current().pilot.name);
+            Assert.AreEqual(credits,Current().Cash);
+            Assert.AreEqual(original,File.ReadAllBytes(manual));
+            Assert.AreEqual(original,File.ReadAllBytes(auto));
+            Assert.AreEqual(json,File.ReadAllText(source));
+            Current().Validate();
+        }
+        finally
+        {
+            foreach(var path in new[]{source,manual,auto,copy})if(File.Exists(path))File.Delete(path);
+            foreach(var dir in new[]{experiments,root})
+                if(Directory.Exists(dir) && Directory.GetFileSystemEntries(dir).Length==0)Directory.Delete(dir);
+        }
+        LogAssert.NoUnexpectedReceived();
+    }
+
+    [UnityTest]
     public IEnumerator EnterNameChooseCapitalGraduateSaveLoadAndFly()
     {
         yield return SceneManager.LoadSceneAsync("Assets/GEX/Sokol/SokolFlight.unity");

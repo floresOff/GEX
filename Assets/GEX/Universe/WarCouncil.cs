@@ -100,7 +100,7 @@ namespace Gex.Universe
             {
                 pair.claimsAt=tick+Day*15;
                 Note(LandmarkEvent.Ultimatum,a,b,m.sector,Atlas.States[a]+" · требование к "+Atlas.States[b]+
-                    " за "+Atlas.Names[m.sector]+". "+Cause(a,b,m));
+                    " · сектор «"+Atlas.Names[m.sector]+"». "+Cause(a,b,m));
             }
             if(pressure<100)return pressure;
             int yes=0;
@@ -117,7 +117,7 @@ namespace Gex.Universe
             {
                 pair.value=Clamp(pair.value+8,-90,90);
                 pair.truce=tick+Day*8;
-                Note(LandmarkEvent.Ultimatum,a,b,m.sector,Atlas.States[a]+" · совет отклонил поход в "+Atlas.Names[m.sector]+", за "+yes+" из 3.");
+                Note(LandmarkEvent.Ultimatum,a,b,m.sector,Atlas.States[a]+" · совет отклонил поход в сектор «"+Atlas.Names[m.sector]+"», за "+yes+" из 3.");
                 return 25;
             }
             StartWar(pair,a,b,m,yes);

@@ -40,7 +40,7 @@ namespace Gex.Universe
     }
 
     public enum Activity { Idle, ToPickup, Deliver, ToField, Extract, ToBuild, Assemble, Ferry,
-        Patrol, Returning, Standby, Refitting, Wreck, Embark, Refuel, Scout, Mobilize, Deploy, Defend, Escort }
+        Patrol, Returning, Standby, Refitting, Wreck, Embark, Refuel, Scout, Mobilize, Deploy, Defend, Escort, Service, Decommission }
     [Serializable]
     public sealed class Vessel
     {
@@ -49,7 +49,15 @@ namespace Gex.Universe
         public Activity task;
         public Place pos, last, facing;
         public int goods=-1, load, quantity, pay, cost, wait, progress, launches, built, miles, trips;
-        public int passenger=-1, health=100, nextIncident, retireAt, restrictGood=-1, restrictSector=-1;
+        public int passenger=-1, health=100, nextIncident, inspectAt, restrictGood=-1, restrictSector=-1;
+        // Equivalent metres since construction. Structural wear survives a refit.
+        public int damageTaken, services, priorWear;
+        public long lastService;
+        public long Wear => miles+800L*launches+900L*trips+4500L*damageTaken+priorWear;
+        public int Interval => 2450000+Radius*48000+(id*47%13)*31000;
+        public long ServiceDue => lastService+Interval;
+        public long ServiceLife => (5+Radius/9)*((long)Interval);
+        public int WearPercent => (int)Math.Min(999,(Wear-lastService)*100/Interval);
         public int prospect=-1;
         public int campaign, tourEnd, lastShot, shotAt, wing, escorted, meeting, joinedAt, formationY;
         [NonSerialized]public int movedAt;
@@ -157,6 +165,9 @@ namespace Gex.Universe
         public long money, transitPaid, dispensed, pumpIncome, charged, chargeIncome, powered;
         public int tolls, licensedOre, safeTransits, charges, battles, wrecks, offensives, annexations, truces, deploymentsToFront, rearm, defensePacts;
         public int convoys, defended, failedLinks, escortedHops, convoyRails, guardsReturned, alliedGuards, guardRequests;
+        // retirements includes hull losses. Recovered hardware is an internal transfer.
+        public int overhauls, repairs, reclaimed, dismantled, delayedService;
+        public long serviceRevenue;
         public int fills, dryTanks, sidesteps, yields, gateHolds;
         public int discoveries, exhausted, relocated, deployments, prospects;
         public int plotted, detours, risks, direct, recharted, railForward, railBack, railFallback, hostileRuns;

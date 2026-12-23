@@ -22,6 +22,11 @@ public class DynamicWorldTests
         var end=world.almanac.Last();
         Assert.AreEqual(world.tick,end.tick);
         Assert.Greater(end.volume.Sum(),0);
+        Assert.IsTrue(end.cents.Where((c,i)=>end.volume[i]>0).Any(c=>c%100!=0));
+        Assert.AreEqual(first.prices[Fuel]*100,first.Hundredths(Fuel));
+        var legacy=new Snapshot {cents=null};
+        legacy.prices[Fuel]=8;
+        Assert.AreEqual(800,legacy.Hundredths(Fuel));
         Assert.Greater(end.deliveries,0);
         Assert.AreEqual(world.ActiveShips.Count(v=>v.owner!=World.Player),end.fleet.Sum());
         Assert.AreEqual(Atlas.Count,end.districts.Sum());
@@ -136,6 +141,56 @@ public class DynamicWorldTests
         world.Step();
         Assert.Greater(world.Tariff(visitor,owner),0);
         Assert.IsFalse(world.Allowed(visitor,owner,Engine));
+        world.Validate();
+    }
+
+    [Test]
+    public void ShipWearFollowsWorkAndRespectsPlayerOwnership()
+    {
+        var world=World.Graduate("Алекс Вега","Орбита",0,0,0,70419);
+        var ship=world.ActiveShips.First(v=>v.owner!=World.Player && v.Plan.duty==Duty.Trade);
+        var pilot=world.Flagship;
+        long before=ship.Wear;
+        ship.miles+=5000;ship.launches++;ship.trips++;ship.damageTaken+=2;
+        Assert.AreEqual(before+5000+800+900+9000,ship.Wear);
+        ship.miles+=(int)(ship.ServiceDue-ship.Wear);
+        Assert.AreEqual(100,ship.WearPercent);
+        Assert.Greater(ship.fittings[World.ServicePart(ship)],0);
+        pilot.miles=(int)pilot.ServiceLife;
+        Assert.AreEqual(-1,World.ServicePart(pilot));
+        world.Advance(100);
+        Assert.AreEqual(1,ship.services);
+        Assert.Less(ship.WearPercent,100);
+        Assert.AreEqual(0,pilot.services);
+        Assert.AreEqual(Pilot.StartingCash,world.Cash);
+        Assert.AreEqual(0,world.ledger.dismantled);
+        world.Validate();
+    }
+
+    [Test]
+    public void DamagedAutopilotMustReachTheSupplierBeforeRepair()
+    {
+        var world=World.Found(47362);
+        var ship=world.ActiveShips.First(v=>v.owner!=World.Player && v.Plan.duty==Duty.Trade && v.dock>=0);
+        ship.health=39;ship.wait=0;ship.dock=-1;
+        ship.pos=ship.last=new Place(0,1760,0);
+        ship.berth=0;
+        var cash=world.TotalMoney();
+        world.Step();
+        Assert.AreEqual(Activity.Service,ship.task);
+        Assert.AreEqual(39,ship.health);
+        Assert.GreaterOrEqual(ship.goal,0);
+        var resumed=JsonUtility.FromJson<World>(JsonUtility.ToJson(world));
+        for(int i=0;i<320 && ship.health<50;i++)
+        {
+            world.Step();
+            resumed.Step();
+        }
+        Assert.AreEqual(100,ship.health);
+        Assert.GreaterOrEqual(ship.dock,0);
+        Assert.Greater(world.ledger.repairs,0);
+        Assert.AreEqual(cash,world.TotalMoney());
+        Assert.AreEqual(JsonUtility.ToJson(world),JsonUtility.ToJson(resumed));
         world.Validate();
     }
 }

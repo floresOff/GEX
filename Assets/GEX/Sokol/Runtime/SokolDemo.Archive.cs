@@ -67,7 +67,15 @@ namespace Gex
                     if(war!=null)hud.OpenWar(war.id);else hud.OpenHistory(1);
                 }
                 else if(file.EndsWith("-convoy.gex",StringComparison.OrdinalIgnoreCase))hud.OpenFlights(1);
-                else hud.OpenHistory();
+                else if(file.EndsWith("-rights.gex",StringComparison.OrdinalIgnoreCase) ||
+                        file.EndsWith("-border.gex",StringComparison.OrdinalIgnoreCase))
+                {
+                    bool license=file.EndsWith("-rights.gex",StringComparison.OrdinalIgnoreCase);
+                    var war=snapshot.wars.FindLast(w=>w.result==Settlement.Success &&
+                        (license?w.claim==Claim.Mining && w.unitsMined>0:w.claim==Claim.Territory || w.claim==Claim.Liberation));
+                    if(war!=null)hud.OpenWar(war.id);else hud.OpenHistory(1);
+                }
+                else hud.OpenHistory(3);
                 return true;
             }
             catch(Exception e)

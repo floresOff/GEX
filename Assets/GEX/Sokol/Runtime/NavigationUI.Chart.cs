@@ -145,7 +145,7 @@ namespace Gex
             if(mouse.y<72 || mouse.y>h-50)return;
             if(chartPilot>=0 && mouse.y>=h-104 && mouse.x>=Side+15)
             {
-                chartPilot=-1;game.Desk(true);game.rate=rateBeforePreview;return;
+                chartPilot=-1;game.Desk(true);return;
             }
             if(mouse.y>=81 && mouse.y<118 && mouse.x>=Side+16 && mouse.x<Side+16+Layers.Length*106)
             {

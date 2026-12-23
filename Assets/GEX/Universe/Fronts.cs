@@ -118,6 +118,7 @@ namespace Gex.Universe
                 int fire=3+v.fittings[Gun]+v.fittings[Turret]+missile*6;
                 if(Roll(100)>55+pilot.skill/3)continue;
                 int hit=Math.Max(2,fire+Roll(7)-target.fittings[Shield]*2);
+                target.damageTaken+=Math.Min(target.health,hit);
                 target.health=Math.Max(0,target.health-hit);
                 v.lastShot=tick;v.shotAt=target.id+1;
                 pilot.Remember("Стычка с "+target.CallSign+" · "+Atlas.Names[w.sector]);

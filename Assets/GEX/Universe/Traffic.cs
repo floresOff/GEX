@@ -196,6 +196,7 @@ namespace Gex.Universe
         {
             int speed=Math.Max(35,v.Plan.speed*(80+pilot.skill/3)/100);
             if(v.health<50)speed=speed*2/3;
+            if(v.owner!=Player && v.Wear>v.ServiceDue+v.Interval/6)speed=speed*4/5;
             if(v.sector==storm)speed=speed*3/4;
             if(v.fuel==0)speed=Math.Min(speed,48);
             return speed;

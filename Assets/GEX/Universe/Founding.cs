@@ -215,8 +215,13 @@ namespace Gex.Universe
                 v.fittings[p.good]=p.count;
                 if (tick==0) ledger.opening[p.good]+=p.count;
             }
-            if(owner!=Player)
-                v.retireAt=tick==0 ? Day*(5+(v.id*71+origin*13)%25) : tick+Day*(18+Roll(15));
+            if(owner!=Player && tick==0)
+            {
+                // Older starting traffic enters the world at different points in its service life.
+                int history=(v.id*71+origin*13)%300;
+                v.priorWear=v.Interval/100*history;
+                v.lastService=v.priorWear/v.Interval*v.Interval;
+            }
             ships.Add(v);
             if(captain>=0) SignOn(v,people[captain]);
             return v;

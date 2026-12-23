@@ -11,7 +11,7 @@ namespace Gex.Universe
         {
             if(v.escorted!=0)return "Охрана рейса";
             if(v.wing!=0 && !v.formed)return "Сбор конвоя";
-            if(v.campaign>0)return Tasks[(int)v.task];
+            if(v.campaign>0 || v.task==Activity.Service || v.task==Activity.Decommission)return Tasks[(int)v.task];
             if(v.formed)return "В конвое";
             if(!v.route.Active)return Tasks[(int)v.task];
             return v.route.style switch
@@ -37,6 +37,12 @@ namespace Gex.Universe
             if(!v.Active)return "Корабль выведен из состава флота.";
             if(v.id==personalShip)return "Курс задаёт пилот.";
             if(v.captain<0)return "В ожидании капитана.";
+            if(v.task==Activity.Decommission)return "Ресурс корпуса исчерпан. Действующих судов этой роли достаточно. Пригодные модули пополнят склад.";
+            if(v.task==Activity.Service)
+            {
+                int g=ServicePart(v);
+                return (g<0?"Повреждён корпус":"Нужна замена · "+Name[g])+". Экипаж проверит наличие деталей и цену в доке.";
+            }
             if(v.escorted>0)return "Прикрывает "+Leader(v).CallSign+". При смене сектора проверяет, свободен ли выход для обоих кораблей.";
             if(v.wing!=0)
             {

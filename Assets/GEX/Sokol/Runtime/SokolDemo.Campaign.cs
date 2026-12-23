@@ -69,7 +69,7 @@ namespace Gex
                     pendingBerth=flight.mode==Guidance.Pilot && flight.target.IsStation?autoDock+1:0,disabled=disabled
                 };
                 snapshot.Write(Slot(automatic));
-                if(!automatic) { Report("Игра сохранена · день "+world.Date); autosave=true; }
+                if(!automatic) { Report((Observing?"Архивная партия сохранена отдельно":"Игра сохранена")+" · день "+world.Date); autosave=true; }
                 return true;
             }
             catch(Exception e)
@@ -136,6 +136,7 @@ namespace Gex
             deskOpen=open;
             if(open)
             {
+                if(mapOpen){rate=deskRateBeforeMap;hud?.EndRoutePreview();}
                 SetMouse(false); mapOpen=false; help=false;
                 if(settingsOpen) Settings(false);
             }

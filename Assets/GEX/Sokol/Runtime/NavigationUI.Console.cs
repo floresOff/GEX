@@ -287,7 +287,11 @@ namespace Gex
             bool notice=Time.unscaledTime<game.feedbackUntil && game.feedback.Length>0;
             string status=game.InPort?"В доке   /   "+sim.sites[sim.dock].name:ship.mode==Guidance.Pilot?"Автопилот   /   "+ship.target.Title:"В полёте   /   "+Names[ship.sector];
             Text(26,h-31,notice?game.feedback:overflowHint??status,16,notice?amber:overflowHint!=null?white:dim,Left,w-684);
-            Text(w-25,h-31,"Пробел   Пауза мира      F5   Сохранить      F9   Загрузить      Esc   Назад",15,dim,RightAlign,661);
+            // The same commands are accessible with the mouse while observing a campaign.
+            Btn(w-646,h-49,192,game.rate==0?"Пробел   Продолжить":"Пробел   Пауза",()=>game.rate=game.rate==0?1:0,false,36,dim,15);
+            Btn(w-447,h-49,146,"F5   Сохранить",()=>game.Store(),false,36,dim,15);
+            Btn(w-294,h-49,139,"F9   Загрузить",game.Restore,false,36,dim,15);
+            Btn(w-148,h-49,125,"Esc   Назад",()=>game.Desk(false),false,36,dim,15);
         }
     }
 }

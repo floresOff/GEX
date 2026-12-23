@@ -141,36 +141,6 @@ namespace Gex.Universe
             }
         }
 
-        bool Retire(Vessel v,Person p)
-        {
-            if(v.owner==Player || v.dock<0 || tick<v.retireAt) return false;
-            int minimum=v.Plan.duty switch { Duty.Trade=>sites.Count-Atlas.Count*2,
-                Duty.Oil=>16, Duty.Ore=>Atlas.Count*2, Duty.Gas=>Atlas.Count, Duty.Build=>Atlas.Count/2,
-                Duty.Transport=>Atlas.Count, _=>Atlas.Count+Atlas.Nations };
-            int fleet=0;
-            foreach(var other in ActiveShips)
-                if(other.Active && other.owner!=Player && other.Plan.duty==v.Plan.duty) fleet++;
-            if(fleet<=minimum) { v.retireAt=tick+Day; return false; }
-            var depot=sites[v.dock];
-            if(depot.Building || depot.owner==Player) { v.retireAt=tick+30; return false; }
-            // Recover usable modules in a port. Spent components stay on the loss account.
-            DrainAtRetirement(v,depot);
-            for(int g=Engine;g<Count;g++)
-            {
-                if(!Hardware(g))continue;
-                int recovered=depot.kind==Site.Port ? Math.Min(Demand(depot,g),v.fittings[g]/2) : 0;
-                depot.stock[g]+=recovered;
-                ledger.losses[g]+=v.fittings[g]-recovered; v.fittings[g]=0;
-            }
-            p.job=Profession.Local; p.ship=-1; p.station=HomeCity(v.sector);
-            p.plan=Intention.Rest; p.fatigue=18;
-            p.Remember("Вывод из эксплуатации · "+v.CallSign);
-            v.captain=-1; v.task=Activity.Wreck;
-            ledger.retirements++;
-            News(v.CallSign+" · завершена служба",v.sector,v.dock,p.id,2);
-            return true;
-        }
-
         void Fleet(Vessel v)
         {
             if(v.id==personalShip || !v.Active || v.task==Activity.Escort || v.movedAt==tick) return;
@@ -205,9 +175,9 @@ namespace Gex.Universe
                         News(v.CallSign+" · у причала "+sites[v.dock].name,v.sector,v.dock,p.id,2);
                     }
                     if(v.hold) { v.task=Activity.Standby; return; }
-                    if(Retire(v,p)) return;
-                    if(SeekFuel(v,p))return;
-                    if(v.health<50 && v.dock>=0) { v.task=Activity.Refitting; return; }
+                    if(v.Fill<=20 && SeekFuel(v,p))return;
+                    if(ScheduleService(v,p))return;
+                    if(v.Fill>20 && SeekFuel(v,p))return;
                     if(p.fatigue>74 && p.fatigue+Roll(30)>94)
                     {
                         v.wait=16+p.fatigue/3; p.fatigue=8; p.plan=Intention.Rest;
@@ -223,7 +193,9 @@ namespace Gex.Universe
                     }
                     return;
                 case Activity.Refitting:
-                    Repair(v);
+                    // Resuming an older save that was waiting for a repair crew.
+                    v.task=Activity.Idle;
+                    ScheduleService(v,p);
                     return;
                 case Activity.Defend: return;
                 case Activity.Extract: Dig(v); return;
@@ -233,6 +205,9 @@ namespace Gex.Universe
             v.dock=v.task==Activity.ToPickup || v.task==Activity.Embark ? v.pickup : v.goal;
             switch(v.task)
             {
+                case Activity.Service:
+                case Activity.Decommission:
+                    CompleteService(v,p);break;
                 case Activity.Mobilize: SupplySortie(v,p);break;
                 case Activity.Deploy:
                     v.dock=-1;v.task=Activity.Defend;v.tourEnd=tick+115+Roll(125);

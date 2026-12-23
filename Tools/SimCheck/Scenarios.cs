@@ -260,6 +260,7 @@ static class Scenarios
 
     public static void CheckAll()
     {
+        World.MaintenanceTests();
         World.PolicyTests();
         for(int p=0;p<Atlas.Count;p++)
             for(int q=0;q<Atlas.Count;q++)

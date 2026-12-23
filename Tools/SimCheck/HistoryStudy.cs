@@ -12,7 +12,7 @@ using static Gex.Universe.Goods;
 // Each jsonl line is independently readable, including the last completed day of a live run.
 static class HistoryStudy
 {
-    static readonly JsonSerializerOptions Fields = new JsonSerializerOptions { IncludeFields=true,
+    internal static readonly JsonSerializerOptions Fields = new JsonSerializerOptions { IncludeFields=true,
         TypeInfoResolver=new DefaultJsonTypeInfoResolver().WithAddedModifier(info=>{
             if(info.Type.Namespace!="Gex.Universe")return;
             for(int i=info.Properties.Count-1;i>=0;i--)
@@ -68,9 +68,15 @@ static class HistoryStudy
                 fleet=fleet.Count,cities,control,ships=w.nations.Select(n=>fleet.Count(v=>v.owner==n.id)),sites=w.sites.Count,busy,
                 service=w.nations.Select(n=>n.service),readiness=w.nations.Select(n=>n.readiness),need=w.nations.Select(n=>n.concern),
                 arms=w.nations.Select(n=>n.strengthByRole[(int)Duty.Escort]), critical=w.nations.Select(n=>n.critical),borders=w.rulers,
-                prices=w.ticker,market=w.almanac[^1].prices,volume=w.almanac[^1].volume,shipsLow=fleet.Count(v=>v.fuel==0),shortage=w.sites.Count(s=>s.shortage>=0),
+                prices=w.ticker,market=w.almanac[^1].prices,marketCents=w.almanac[^1].cents,volume=w.almanac[^1].volume,shipsLow=fleet.Count(v=>v.fuel==0),shortage=w.sites.Count(s=>s.shortage>=0),
                 war=w.wars.Count(s=>s.Active),allies=w.treaties.Count(t=>t.alliance),embargo=w.treaties.Count(t=>!w.Allowed(t.a,t.b,Ore)),
                 relations=w.treaties.Select(t=>t.value),strain=w.treaties.Max(t=>Math.Max(t.strainA,t.strainB)),
+                net=w.nations.Select(n=>n.netDay),income=w.nations.Select(n=>n.netChange),thrift=w.nations.Select(n=>n.thrift),
+                exports=w.nations.Select(n=>n.exports),imports=w.nations.Select(n=>n.imports),
+                infrastructure=w.nations.Select(n=>w.sites.Count(s=>s.owner==n.id && !s.Building)),
+                l.overhauls,l.repairs,l.dismantled,l.reclaimed,l.delayedService,l.serviceRevenue,l.retirements,
+                overdue=fleet.Count(v=>v.owner!=World.Player && v.WearPercent>115),damaged=fleet.Count(v=>v.health<50),
+                availablePilots=fleet.Count(v=>v.captain>=0),onDuty=w.nations.Select(n=>fleet.Count(v=>v.owner==n.id && v.captain>=0)),
                 l.voyages,l.batches,l.launches,l.commissions,l.migrations,l.incidents,l.exhausted,l.relocated,l.prospects,
                 l.railForward,l.railBack,l.convoys,l.defended,l.escortedHops,l.failedLinks,l.guardRequests,l.guardsReturned,l.alliedGuards,l.convoyRails,l.detours,l.risks,
                 l.wrecks,l.offensives,l.battles,l.truces,l.annexations,l.dryTanks,l.charges,l.powered,l.charged,l.fills,l.dispensed,
@@ -85,7 +91,7 @@ static class HistoryStudy
             }
             log.Flush();
         }
-        bool battle=false, preview=false;
+        bool battle=false, preview=false,land=false,rights=false,workshop=false;
         int resumes=0, compareAt=0;
         World fork=null;
         void Checkpoint(string label,bool checkReplay)
@@ -125,6 +131,9 @@ static class HistoryStudy
             {
                 battle=true;Checkpoint("battle",true);
             }
+            if(!land && w.ledger.annexations>0){land=true;Checkpoint("border",false);}
+            if(!rights && w.ledger.licensedOre>0){rights=true;Checkpoint("rights",false);}
+            if(!workshop && w.ledger.dismantled>0){workshop=true;Checkpoint("workshop",false);}
             if(w.tick%World.Day==0)Observe();
             if(w.tick%World.Year==0 || w.tick==steps)Checkpoint("report",false);
         }

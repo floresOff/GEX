@@ -223,8 +223,10 @@ namespace Gex
             flight.helm.Center();
             if(!enabled)waitForRelease=true;
         }
+        int deskRateBeforeMap=1;
         public void Map(bool open)
         {
+            if(open && !mapOpen)deskRateBeforeMap=deskOpen?rate:1;
             hud?.EndRoutePreview();
             mapOpen=open;
             if(open){Desk(false);SetMouse(false);help=false;}

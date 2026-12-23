@@ -10,7 +10,8 @@ namespace Gex.Universe
         public int tick, stations, deliveries, output, losses, launches, residents;
         public long[] bank=new long[Atlas.Nations];
         public int[] fleet=new int[Atlas.Nations], districts=new int[Atlas.Nations], service=new int[Atlas.Nations];
-        public int[] prices=new int[Count], volume=new int[Count];
+        public int[] prices=new int[Count], volume=new int[Count], cents=new int[Count];
+        public int Hundredths(int good)=>cents!=null && cents.Length==Count && cents[good]>0?cents[good]:100*prices[good];
     }
 
     public sealed partial class World
@@ -38,6 +39,7 @@ namespace Gex.Universe
                 int n=dailyVolume[g];
                 row.volume[g]=n;
                 row.prices[g]=n==0?ticker[g]:(int)((dailySales[g]+n/2)/n);
+                row.cents[g]=n==0?100*ticker[g]:(int)((dailySales[g]*100+n/2)/n);
                 dailySales[g]=dailyVolume[g]=0;
             }
             // One year of daily observations. Keep monthly samples for the preceding years.
