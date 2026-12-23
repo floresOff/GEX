@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using UnityEditor.AssetPackage;
 using Gex;
 using Object=UnityEngine.Object;
 
@@ -175,7 +176,9 @@ public static class SokolBuilder
         EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
         AssetDatabase.SaveAssets();
         Verify();
-        AssetDatabase.ExportPackage("Assets/GEX/Sokol",Path.GetFullPath(Application.dataPath+"/../../GEX-Sokol.unitypackage"),ExportPackageOptions.Recurse);
+        var packagePath = Path.GetFullPath(Application.dataPath + "/../../GEX-Sokol.unitypackage");
+        Package.Export(new ExportPackageParameters(new[] { "Assets/GEX/Sokol" }, packagePath,
+            CloudProjectSettings.organizationKey, ExportPackageOptions.Recurse));
         Debug.Log("SOKOL PACKAGE OK");
     }
 
