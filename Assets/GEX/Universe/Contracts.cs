@@ -14,6 +14,7 @@ namespace Gex.Universe
         int ReserveDelivery(Station site,int bill)
         {
             int funded=Math.Min(bill,site.procurement);
+            if(bill>funded && site.owner==Player && !site.Project)AuthorizeInvoice(site,bill-funded);
             site.procurement-=funded;
             reserved[site.owner]+=bill-funded;
             return funded;

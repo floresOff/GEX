@@ -205,14 +205,207 @@ def supply_chart(path, out):
     print(f'Twin {seed} · {loads} · {out}')
 
 
+class Run:
+    def __init__(self, path, through=None):
+        data = records(path)
+        self.world = w = next(data)
+        require(w['type']=='world', 'Missing header')
+        self.seed = w['seed']
+        self.days = min(w['days'],through) if through else w['days']
+        self.daily, self.events, self.wars = [], [], []
+        self.years, self.end = {}, None
+        self.checkpoints = []
+        self.predictions=[]
+        self.raids=[]
+        for r in data:
+            kind = r['type']
+            if through and r.get('tick',0) > self.days*600:
+                break
+            if 'tick' in r and 'date' in r:
+                require(date(r['tick'],True)==r['date'], 'Clock drift')
+            if kind=='day':
+                day = r['day']
+                require(day==len(self.daily) and r['tick']==day*600, 'Day gap')
+                require(sum(r['control'])==len(w['sectors']) and r['fleet']==1+sum(r['ships']), 'Fleet or border')
+                require(min(r['available'])>=0 and min(r['balance'])>=0, 'Negative balance')
+                require(len(r['volume'])==len(w['goods']) and min(r['volume'])>=0,'Volume')
+                if 'dismantled' in r:
+                    require(r['fleet']==w['assets']+r['launches']-r['dismantled']-r['wrecks'], 'Fleet ledger')
+                    require(r['retirements']==r['dismantled']+r['wrecks'], 'Loss ledger')
+                self.daily.append(r)
+            elif kind=='annual':
+                ledger = r['l']
+                require(ledger['money']==w['worldMoney'], 'Initial ledger')
+                require(w['assets']+ledger['launches']-ledger['retirements']==self.daily[-1]['fleet'],'Fleet count')
+                for i, qty in enumerate(r['inventory']):
+                    incoming = sum(ledger[k][i] for k in ('opening','made','extracted'))
+                    outgoing = sum(ledger[k][i] for k in ('processed','used','installed','construction','losses'))
+                    require(qty==incoming-outgoing,'Inventory imbalance')
+                self.years[r['day']] = r
+                if through and self.days==r['day']:
+                    break
+            elif kind=='event':
+                self.events.append(r)
+            elif kind=='prediction':
+                self.predictions.append(r)
+            elif kind=='raid':
+                self.raids.append(r['r'])
+            elif kind=='war':
+                self.wars.append(r)
+            elif kind=='checkpoint':
+                self.checkpoints.append(r)
+            elif kind=='end':
+                self.end = r
+        require(len(self.daily)==self.days+1 and self.days in self.years, 'Missing complete year')
+        self.d = self.daily[-1]
+        self.l = self.years[self.days]['l']
+        self.retired = self.l['retirements']-self.l['wrecks']
+        self.f = w['factions'][:len(self.d['balance'])]
+        self.sectors = w['sectors']
+        if not through:
+            require(self.end and self.end['validations']==self.days+1 and
+                    self.end['money']==w['worldMoney'] and self.end['cash']==750,'Missing completed run')
+            require(len(self.wars)==self.l['offensives']==sum(e['kind']=='War' for e in self.events),'Unrecorded war')
+            require(sum(e['kind']=='Border' for e in self.events)==self.l['annexations'],'Border history')
+            combat=sum(r['war']['lossesA']+r['war']['lossesB'] for r in self.wars)
+            require(combat==self.l.get('combatLosses',self.l['wrecks']),'Combat losses')
+            if 'civilians' in self.l:
+                require(self.l['wrecks']==sum(self.l['casualties'])==combat+self.l['patrolLosses']+self.l['civilians'],'Casualties')
+                require(self.l['ruins']>=self.l['rebuilt'] and self.l['raids']==len(self.raids),'Raid record')
+                require(self.l.get('minefields',0)>=self.l.get('detonations',0)+self.l.get('swept',0)+self.l.get('disarmed',0),'Gate hazards')
+        print(f'{self.seed} · {self.days} days · {len(self.events)} landmarks · {self.d["offensives"]} wars')
+
+
+def cohort(directory, through):
+    selection = [Run(p,through) for p in directory.glob('*.jsonl') if p.stem.isdigit()]
+    selection.sort(key=lambda c:(c.seed!=70419,-c.seed))
+    require(len(selection)>0 and len(set(r.seed for r in selection))==len(selection),'Unique, completed worlds required')
+    require(len(set(r.days for r in selection))==1,'Mismatched date ranges')
+    return selection
+
+
+def comparison(standard, current, out):
+    require(len(standard)==len(current)==3,'Comparison requires three matched campaigns')
+    days = current[0].days
+    require(days==standard[0].days,'Mismatched dates')
+    for a,b in zip(standard,current):
+        for key in ('seed','assets','stars','region','governments','worldMoney','capital','siteCount'):
+            require(a.world[key]==b.world[key],f'Unmatched starting conditions {key}')
+        for key in ('inventory','clearing'):
+            require(a.years[0][key]==b.years[0][key],f'Unmatched resources {key}')
+    fig = Figure(912, 'Как изменился флот после введения ремонта',
+                 'В каждой паре на старте совпадали месторождения, запасы и флот. Игрок оставался в порту.',
+                 'ДВЕ СЕРИИ ИСПЫТАНИЙ',f'01.01.001  —  {date(days*600)}     /     {days} СУТОК')
+    fig.rect(55,224,79,240,SUB)
+    fig.t(96,232,'Списание по возрасту',21,SUB,'s')
+    fig.rect(393,224,417,240,CYAN)
+    fig.t(434,232,'Ремонт по износу',21,CYAN,'s')
+    fig.t(1526,232,'Списания исключают потери в боях',21,SUB,'n','rm')
+    largest = max(s.retired for s in standard+current)
+    columns = ((896,'Флот'),(1070,'Доставки'),(1237,'Потери в боях'),(1369,'Войны'),(1525,'Казна CAS'))
+    fig.t(54,300,'Мир',20,SUB,'s')
+    fig.t(229,300,'Списанные корабли',20,SUB,'s')
+    for x,label in columns:
+        fig.t(x,300,label,20,SUB,'s','rm')
+    fig.line(54,328,1526,328)
+    for i,(before,after) in enumerate(zip(standard,current)):
+        y = 390+134*i
+        fig.t(54,y,before.seed,28,FG,'x')
+        for s,off,ink in ((before,-23,SUB),(after,23,CYAN)):
+            v = y+off
+            length=441*s.retired/max(1,largest)
+            fig.rect(229,v-9,229+length,v+9,ink)
+            fig.t(694+length-441,v,n(s.retired),23,ink,'x')
+            f = s.d
+            stats = [n(f['fleet']),n(f['voyages']),n(f['wrecks']),n(f['offensives']),decimal(f['balance'][5]/1e6)+' млн']
+            for (x,_),value in zip(columns,stats):
+                fig.t(x,v,value,24,ink,'x','rm')
+        fig.line(54,y+64,1526,y+64)
+    old, new = [sum(r.retired for r in group) for group in (standard,current)]
+    old_jobs, new_jobs = [sum(r.d['voyages'] for r in group) for group in (standard,current)]
+    saved = 100*(1-new/old)
+    plus = 100*(new_jobs/old_jobs-1)
+    fig.t(54,780,f"Всего списано {n(new)} вместо {n(old)} кораблей ({decimal(-saved,1)}%). Изменение числа доставок {' +' if plus>0 else ''}{decimal(plus,1)}%.",
+          26,FG,'s',width=1460)
+    fig.save(out/f'maintenance-{days}.png',
+             'Справа указана казна Каскада в кредитах. По трём парам партий нельзя отделить влияние ремонта на войны от различий в решениях фракций.')
+
+
+HEADS = ('Грузы у врат', 'Рейсы', 'Снабжение', 'Огонь', 'Кампания', 'Города')
+EXPLANATIONS = ('Дорогой груз в следующие два часа', 'В срок и без новых повреждений',
+                'Остановка линии в течение 120 с', 'Серьёзный урон от залпа',
+                'Продвижение за двое суток', 'Снабжение города завтра ≥ 84%')
+
+
+def model_metrics(runs, out):
+    """Online scores come from the C# game. Every label is evaluated before the local update."""
+    for r in runs:
+        require(r.world['governments']==runs[0].world['governments'],'Inconsistent initial political borders')
+    result=[]
+    rows=[['Мир','Фракция','Модель','Наблюдений','Событий','Срабатываний','Попаданий','Правило','До адаптации','С адаптацией','Запросов','Изменений']]
+    def totals(nets):
+        observations=sum(m['samples'] for m in nets)
+        require(all(m['learned']==m['samples'] for m in nets),'Inconsistent update count')
+        return [observations]+[sum(m[k] for m in nets) for k in ('positive','alerts','correct')]+[
+            sum(m[k] for m in nets)/observations/1e6 if observations else None
+            for k in ('statisticalError','fixedError','squareError')]+[
+            sum(m[k] for m in nets) for k in ('consultations','changes')]
+    for j,title in enumerate(HEADS):
+        group=[]
+        for r in runs:
+            a=r.years[r.days]
+            all_nets=a['networks']+a['advisers']
+            for f,m in enumerate(all_nets[7*j:7*j+6]):
+                require(m['id']==f,'Faction mismatch')
+                group.append(m)
+                rows.append([r.seed,r.f[f],title]+totals([m]))
+        result.append(totals(group))
+    table(out/'online.csv',rows)
+    fig=Figure(981,'Прогнозы шести сетей во время игры',
+        'Квадратичная ошибка вероятности (метрика Брайера). Чем короче полоса, тем точнее прогноз.',
+        'ПРОВЕРКА ИИ',f'{len(runs)} МИРА   /   ПО {runs[0].days} СУТОК')
+    for x,label,ink in [(54,'Что предсказывает сеть',SUB),(685,'Наблюдений',SUB),(759,'Правило',SUB),(930,'Сеть в игре',CYAN),(1518,'Разница',FG)]:
+        fig.t(x,244,label,20,ink,'s','rm' if x in (685,1518) else 'lm')
+    fig.line(54,269,1525,269)
+    maximum=max(.05,max(max(s[4] or 0,s[6] or 0) for s in result))*1.12
+    for i,vals in enumerate(result):
+        y=321+i*91
+        size,positive,alerts,correct,ref,fixed,current,calls,changes=vals
+        fig.t(54,y-13,HEADS[i],25,FG,'s')
+        fig.t(55,y+18,EXPLANATIONS[i],19,SUB)
+        fig.t(685,y,n(size),26,FG,'m','rm')
+        if size:
+            for z,score,ink in [(y-17,ref,SUB),(y+15,current,CYAN)]:
+                tip=752+437*score/maximum
+                fig.rect(752,z-6,tip,z+6,ink)
+                fig.t(tip+15,z,decimal(score,4),21,ink,'m')
+            delta=100*(current/max(ref,1e-8)-1)
+            label=('+' if delta>0 else '')+decimal(delta,1)+'%'
+            fig.t(1518,y,label,27,CYAN if delta<0 else CORAL,'x','rm')
+        else:fig.t(750,y,'Пока нет завершённых наблюдений',21,SUB)
+        fig.line(54,y+45,1525,y+45,GRID,1)
+    fig.t(54,855,'Миры  '+', '.join(str(r.seed) for r in runs)+'    /    '+n(sum(r.d['voyages'] for r in runs))+
+          ' доставок    /    '+n(sum(r.d['offensives'] for r in runs))+' войн',24,FG,'s',width=1460)
+    fig.save(out/'online.png','Каждый прогноз записан до события. Показаны все проверки шести фракций. Для войны выборка мала, результаты предварительные.')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--supply', type=Path)
     parser.add_argument('--out', type=Path, default=Path('Builds/Reports'))
+    parser.add_argument('--runs',type=Path)
+    parser.add_argument('--baseline',type=Path)
+    parser.add_argument('--through',type=int,help='Limit comparison to a full annual checkpoint')
     args = parser.parse_args()
     args.out.mkdir(exist_ok=True, parents=True)
     if args.supply:
         supply_chart(args.supply,args.out)
+    if args.runs:
+        study=cohort(args.runs,args.through)
+        if 'advisers' in study[0].years[study[0].days]:
+            model_metrics(study,args.out)
+        if args.baseline:
+            comparison(cohort(args.baseline,args.through),study,args.out)
 
 
 if __name__ == '__main__':

@@ -155,10 +155,10 @@ namespace Gex
                 else if(site.manager>=0)
                     Btn(x,End-57,b*.48f,"Управляющий",()=>Profile(site.manager));
                 else if(site.owner==Atlas.Player && !site.Building)
-                    Btn(x,End-57,b*.48f,"Нанять управляющего",()=>Recruit(-1,site.id));
+                    Btn(x,End-57,b*.48f,"Назначить управляющего",()=>FillPost(Profession.Director,site.id));
                 else Btn(x,End-57,b*.48f,"К объектам",()=>OpenSector(site.sector));
-                if(site.owner==Atlas.Player && !site.Building)
-                    Btn(x+b*.5f,End-57,b*.5f,site.paused?"Возобновить":"Приостановить",()=>site.paused=!site.paused);
+                if(site.owner==Atlas.Player)
+                    Btn(x+b*.5f,End-57,b*.5f,"Управление станцией",()=>EstatePage(site));
                 else Btn(x+b*.5f,End-57,b*.5f,"Весь сектор",()=>OpenSector(site.sector));
             }
             else

@@ -148,7 +148,7 @@ namespace Gex
             EndIdentity();
             if(!draftPilot.Valid){Report("Нужно имя пилота и название компании");return;}
             var d=draftPilot;
-            var next=World.Graduate(d.name,d.company,d.race,d.academy,d.portrait,unchecked((int)DateTime.UtcNow.Ticks));
+            var next=World.Graduate(d.name,d.company,d.race,d.academy,d.portrait,Guid.NewGuid().GetHashCode()&int.MaxValue);
             var port=next.sites[next.dock];
             var start=new FlightModel {world=next, sector=port.sector,visited=1<<port.sector,
                 position=next.Flagship.pos.Vector(),attitude=Quaternion.LookRotation(next.Flagship.facing.Vector()),

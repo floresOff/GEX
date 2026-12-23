@@ -92,7 +92,7 @@ namespace Gex
                 Copy(x,607,b,"Порт покупает недостающие товары и продаёт излишки. Восьмая часть целевого запаса остаётся на складе.");
             }
             if(s.manager>=0)Btn(x,End-57,b*.49f,"Профиль управляющего",()=>Profile(s.manager));
-            else Btn(x,End-57,b*.49f,"Нанять управляющего",s.owner==Atlas.Player?()=>Recruit(-1,s.id):null);
+            else Btn(x,End-57,b*.49f,"Нанять управляющего",s.owner==Atlas.Player?()=>FillPost(Profession.Director,s.id):null);
             if(s.shortage>=0)
                 Btn(x+b*.51f,End-57,b*.49f,"Искать · "+Goods.Name[s.shortage],()=>GoodPage(s.shortage));
             else Btn(x+b*.51f,End-57,b*.49f,"Открыть склад",()=>Inspect(s.id));

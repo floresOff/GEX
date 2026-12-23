@@ -194,7 +194,7 @@ namespace Gex.Universe
 
         int Cruise(Vessel v,Person pilot)
         {
-            int speed=Math.Max(35,v.Plan.speed*(80+pilot.skill/3)/100);
+            int speed=Math.Max(35,v.Plan.speed*(80+Proficiency(pilot,Discipline.Navigation)/3)/100);
             if(v.health<50)speed=speed*2/3;
             if(v.owner!=Player && v.Wear>v.ServiceDue+v.Interval/6)speed=speed*4/5;
             if(v.sector==storm)speed=speed*3/4;
@@ -261,12 +261,16 @@ namespace Gex.Universe
                 v.pace=0;
                 return false;
             }
+            int origin=v.sector;
             v.facing=Atlas.Gate(v.sector,next).Unit;
             v.pos=v.last=exit;
             v.sector=next;
             v.launches++;
             traffic[next].Add(v);
             pilot.fatigue=Math.Min(100,pilot.fatigue+2);
+            Contact(v,origin);
+            CrossCordon(v,origin);
+            if(!v.Active)return true;
             TransitInvoice(v);
             Incident(v,pilot);
             return true;

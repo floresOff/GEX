@@ -18,6 +18,8 @@ namespace Gex.Universe
             var front=Front(sector);
             int conflict=front!=null?(front.attacker==v.owner || front.defender==v.owner?175:82):0;
             if(CurrentWar(v.owner)?.Other(v.owner)==rulers[sector])conflict+=48;
+            if(AtRisk(v.owner,sector))conflict+=122;
+            if(networks[v.owner].avoid[sector]>tick)conflict+=142;
             int baseRisk=conflict+danger[sector]-protection[sector]/2+friction+border-skill/6-v.fittings[Goods.Shield]*3;
             // An armed escort can repel an ambush but cannot stop a magnetic storm.
             return Math.Max(3,convoy?baseRisk/4:baseRisk)+(storm==sector?76:0);
@@ -81,6 +83,7 @@ namespace Gex.Universe
             int from=v.sector,direction=route.Direction;
             if(v.formed && !CrossTogether(v,landing,route.Next))return false;
             if(!Transit(v,p,route.Next,landing))return false;
+            if(!v.Active)return true;
             if(Affinity(v.owner,rulers[v.sector])<=-28)ledger.hostileRuns++;
             if(express)
             {

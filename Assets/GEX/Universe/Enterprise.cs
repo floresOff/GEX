@@ -15,9 +15,10 @@ namespace Gex.Universe
             {
                 if(site.orderOwner==f)supply[(int)Plans.For(site.order).duty]++;
                 if(site.owner!=f)continue;
-                if(site.Building)works++;
+                if(site.Project)works++;
                 if(site.kind==Site.Refinery)refineries++;
-                if(site.shortage>=0)unfilled++;
+                if(site.shortage>=0 || !shadowOnly && site.forecast.Active && site.kind!=Site.City &&
+                    site.forecast.predicted>=720)unfilled++;
                 facilities++;
             }
             foreach(var p in people)
@@ -32,10 +33,10 @@ namespace Gex.Universe
             wanted[(int)Duty.Escort]=Math.Max(5,n*2+2+state.security/21+(state.campaign>0?5:0));
         }
 
-        bool FleetRequest(Station yard,out Hull design)
+        bool FleetRequest(Station yard,out Hull design,int customer=-1)
         {
             design=Hull.Courier;
-            int f=yard.owner;
+            int f=customer>=0?customer:yard.owner;
             var state=nations[f];
             int[] supply=new int[7], wanted=new int[7];
             FleetNeeds(f,supply,wanted);
@@ -47,7 +48,9 @@ namespace Gex.Universe
                 int gap=wanted[role]-supply[role];
                 if(gap<=0)continue;
                 int score=gap*120/wanted[role]+Math.Min(30,gap*2)+Roll(26);
-                if(Missing(yard,ship.parts)<0)score+=16;
+                int stall=!shadowOnly && yard.forecast.Active && yard.owner==f?yard.forecast.predicted:0;
+                if(Missing(yard,ship.parts)<0)score+=16+stall/38;
+                else score-=stall/45;
                 if(ship.duty==Duty.Escort && state.campaign>0)score+=40;
                 if(ship.size=="XL" || ship.size=="L")score-=state.insolvency?120:9;
                 if(ship.duty==Duty.Trade && ship.size=="S" && sunlight[yard.sector]>130)score+=6;
@@ -67,9 +70,10 @@ namespace Gex.Universe
             {
                 int jumps=Atlas.Distance(s.sector,sector);
                 if(jumps>2 || s.paused || !Allowed(owner,s.owner,g))continue;
-                if(s.kind==kind && s.sector==sector && s.Building)return 0;
+                if(s.owner==Player && (s.access&(Produces(s,g)?2:1))==0)continue;
+                if(s.kind==kind && s.sector==sector && s.Project)return 0;
                 if(s.target[g]<=0)continue;
-                if(Produces(s,g) && !s.Building)
+                if(Produces(s,g) && !s.Project)
                 {
                     int available=Supply(s,g);
                     surplus+=available/(1+jumps);
@@ -77,13 +81,14 @@ namespace Gex.Universe
                 }
                 else
                 {
-                    if(s.kind==Site.Port || s.Building)continue;
+                    if(s.kind==Site.Port || s.Project)continue;
                     int demand=Demand(s,g)/(1+jumps);
                     if(demand<=0)continue;
                     if(s.owner!=owner && Available(s.owner)<Bid(s,g,owner)*Math.Min(line.batch,demand))continue;
                     int price=s.owner==owner?Math.Max(ticker[g],Price[g]):Bid(s,g,owner);
                     earnings+=demand*price;volume+=demand;
                     if(s.shortage==g)shortfall+=1;
+                    else if(ProvisionRisk(s,g,owner)>=55)shortfall++;
                 }
             }
             deficit=volume-surplus;
@@ -96,7 +101,7 @@ namespace Gex.Universe
                 int distance=99;
                 foreach(var seam in fields)
                 {
-                    if(seam.good!=input.good || seam.Free<input.count || !CanMine(owner,seam.sector,input.good))continue;
+                    if(seam.good!=input.good || !seam.Known(owner) || seam.Free<input.count || !CanMine(owner,seam.sector,input.good))continue;
                     distance=Math.Min(distance,Atlas.Distance(seam.sector,sector));
                 }
                 if(distance>5)return 0;
@@ -133,6 +138,7 @@ namespace Gex.Universe
                     {
                         int score=YieldEstimate(f,s,(Site)i,line,out int profit,out int gap);
                         if(score==0)continue;
+                        if(state.relief>tick && state.seek==line.product+1)score+=state.fallback==0?550:180;
                         score+=state.pressure[line.product]*2-danger[s]/2+Roll(32);
                         if(state.campaign>0 && (line.product==Missile || line.product==Fuel || line.product==Metal))score+=120;
                         if(score<=best)continue;

@@ -81,7 +81,8 @@ namespace Gex.Universe
                     if(p.vote>0) { positive+=weight; yes++; }
                 }
                 int council=positive*2-total;
-                int drift=-pair.value/9;
+                int historyBias=pair.settlement>0?0:pair.legacy*Math.Max(0,200-tick/Day)/400;
+                int drift=(historyBias-pair.value)/9;
                 if(pair.talks>0) pair.dispute=Math.Max(0,pair.dispute-2);
                 int change=Clamp(council/5+Math.Min(3,pair.flow/16000)-Math.Min(8,pair.conflict*2)+
                     Math.Min(3,pair.supply/20)+pair.talks*4+drift-pair.dispute*3,-17,13);
@@ -144,8 +145,7 @@ namespace Gex.Universe
             int roll=Roll(1400);
             if(roll>=risk || Intercept(v,roll))return;
             int damage=8+Roll(22);
-            int remaining=Math.Max(12,v.health-damage);
-            v.damageTaken+=v.health-remaining;v.health=remaining; v.wait=4+Roll(10);
+            v.wait=4+Roll(10);
             v.nextIncident=tick+90;
             p.hitSector=v.sector;p.carefulUntil=tick+Day;
             p.fatigue=Math.Min(100,p.fatigue+15);
@@ -159,6 +159,12 @@ namespace Gex.Universe
                 ministry.attacks[v.sector]=Math.Min(1200,ministry.attacks[v.sector]+12);
             }
             ledger.incidents++;
+            if(ambush && AtRisk(v.owner,v.sector))damage+=18;
+            if(ambush && danger[v.sector]>=40 && (roll+v.id+tick)%41==0)
+                damage+=Math.Max(12,75-12*v.fittings[Shield]);
+            HitHull(v,damage,ambush && AtRisk(v.owner,v.sector)?CurrentWar(v.owner):null,
+                ambush?LossCause.Ambush:LossCause.Storm);
+            if(!v.Active)return;
             p.Remember((ambush?"Нападение у врат · ":"Магнитная буря · ")+Atlas.Names[v.sector]);
             News(v.CallSign+" · задержка на переходе, корпус "+v.health+"%",v.sector,-1,p.id,4);
         }

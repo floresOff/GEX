@@ -96,7 +96,7 @@ namespace Gex
                 Portrait(who,37,y+5,43);
                 Text(89,y+16,who.name,16,who.followed?amber:white,Left,172);
                 Text(316,y+16,Atlas.States[who.faction],14,dim,RightAlign,54);
-                Text(89,y+38,personMode==2?$"Навык {who.skill}  ·  {Money(sim.Salary(who))}":
+                Text(89,y+38,personMode==2?$"Навык {who.skill}  ·  {Money(sim.Wage(who,crewShip>=0?Profession.Captain:crewSite>=0?Profession.Director:Profession.Recruit,Mathf.Max(crewShip,crewSite)))+"/сут."}":
                     Sim.Jobs[(int)who.job]+"   ·   "+Names[sim.Location(who)],14,dim,Left,229);
             });
             return roster.Count>0;

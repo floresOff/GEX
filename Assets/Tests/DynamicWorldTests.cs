@@ -30,7 +30,8 @@ public class DynamicWorldTests
         Assert.Greater(end.deliveries,0);
         Assert.AreEqual(world.ActiveShips.Count(v=>v.owner!=World.Player),end.fleet.Sum());
         Assert.AreEqual(Atlas.Count,end.districts.Sum());
-        Assert.AreEqual(3500000L,first.bank[0]);
+        Assert.AreEqual(21000000L,first.bank.Sum());
+        Assert.AreEqual(world.opening.endowment[0],first.bank[0]);
         Assert.AreEqual(money,world.TotalMoney());
         Assert.AreEqual(Pilot.StartingCash,world.Cash);
     }

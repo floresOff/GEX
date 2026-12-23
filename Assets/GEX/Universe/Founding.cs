@@ -47,7 +47,8 @@ namespace Gex.Universe
             new[] {"Соли","Инея","Истока","Реки","Полудня","Тени","Грозы","Неба","Песка","Заката","Меди","Ночи","Фазы","Прилива","Сети","Сада","Льда","Стали","Нити","Дождя","Пепла","Стекла","Маяка","Штиля"}
         };
 
-        public static World Found(int seed=70419)
+        public static World Found(int seed=70419,bool variable=false)=>Generate(seed,variable,null);
+        static World Generate(int seed,bool variable,Action<World> school)
         {
             var w=new World { random=seed==0 ? 1 : seed, seed=seed };
             for (int a=0; a<Atlas.Nations; a++)
@@ -85,6 +86,7 @@ namespace Gex.Universe
                 if(s is 6 or 9 or 13 or 15 or 21 or 24)FuelSite(Site.Depot);
             }
 
+            if(variable)w.VaryStart(school);
             w.FormBelts();
             // The one-time founding endowment. Nothing commissioned after this point receives free stock.
             foreach (var s in w.sites)
@@ -98,6 +100,7 @@ namespace Gex.Universe
                     s.stock[g]=Math.Max(1,s.target[g]*fill/100);
                 }
                 if (Pump(s)) s.stock[Fuel]=s.target[Fuel]*(63+w.Roll(26))/100;
+                if(variable)w.SeedStocks(s);
                 for (int g=0;g<Count;g++) w.ledger.opening[g]+=s.stock[g];
             }
             w.MakeFamilies();
@@ -116,9 +119,10 @@ namespace Gex.Universe
                 void Start(Hull hull)
                 {
                     int c=w.Candidate(s,Profession.Captain);
-                    w.AddShip(s,hull,Atlas.Rulers[s],c);
+                    w.AddShip(s,hull,w.rulers[s],c);
                 }
                 int freighters=Districts[s].Length;
+                if(variable)freighters=Math.Max(2,freighters+w.opening.traffic[w.rulers[s]]+w.Roll(3)-1);
                 for (int i=0;i<freighters;i++)
                     Start(i==freighters-1 ? Hull.Heavy : i%2==0 ? Hull.Courier : Hull.Freighter);
                 for (int i=0;i<(freighters>=7?3:2);i++) Start(Hull.Rock);
@@ -127,6 +131,7 @@ namespace Gex.Universe
                 if(freighters>=6) Start(Hull.Builder);
                 Start(Hull.Fighter);
                 if(freighters>=7) Start(s%3==0 ? Hull.Corvette : s%3==1 ? Hull.Destroyer : Hull.Carrier);
+                if(variable && w.Roll(4)<w.opening.defense[w.rulers[s]])Start(w.Roll(3)==0?Hull.Corvette:Hull.Fighter);
             }
             w.FormGovernments();
             w.OpenJourneys();
@@ -148,7 +153,7 @@ namespace Gex.Universe
                 int groups=IsCapital(s)?20:Districts[s].Length>=7?16:12;
                 for (int f=0;f<groups;f++)
                 {
-                    int faction=f<groups*3/4 ? Atlas.Rulers[s] : Roll(Atlas.Nations);
+                    int faction=f<groups*3/4 ? rulers[s] : Roll(Atlas.Nations);
                     int race=faction==5 ? (f<4?f:Roll(4)) : Math.Max(0,faction-1);
                     // Each capital admits exchange students from all four peoples.
                     if(IsCapital(s) && f<4)

@@ -38,11 +38,14 @@ namespace Gex.Universe
         public Pilot pilot=>graduated?license:null;
         public string Organization(int owner)=>owner==Player && pilot!=null ? pilot.company : Atlas.States[owner];
 
-        public static World Graduate(string name,string company,int race,int academy,int portrait,int seed=70419)
+        public static World Graduate(string name,string company,int race,int academy,int portrait,int seed=70419,bool variable=true)=>
+            Enroll(name,company,race,academy,portrait,seed,variable,null);
+
+        internal static World Enroll(string name,string company,int race,int academy,int portrait,int seed,bool variable,Action<World> school)
         {
             var identity=new Pilot { name=name?.Trim(),company=company?.Trim(),race=race,academy=academy,portrait=portrait };
             if(!identity.Valid)throw new ArgumentException("Неверные данные выпускника");
-            var w=Found(seed);
+            var w=Generate(seed,variable,school);
             int sector=Atlas.Capitals[academy];
             int city=w.HomeCity(sector);
             w.license=identity;

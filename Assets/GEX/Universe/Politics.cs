@@ -5,7 +5,7 @@ using static Gex.Universe.Goods;
 namespace Gex.Universe
 {
     public enum Claim { Mining, Trade, Territory, Security, Liberation }
-    public enum LandmarkEvent { FirstSession, Mandate, Alliance, Border, Ultimatum, War, Ceasefire, Industry, Supply, Treasury }
+    public enum LandmarkEvent { FirstSession, Mandate, Alliance, Border, Ultimatum, War, Ceasefire, Industry, Supply, Treasury, Raid, Sinking, Outage, Rebuilt, Recovery, Import, Recon, Mine, Warning, Sweep, Ambush }
     public enum Settlement { Fighting, Success, Repelled, Stalemate, Negotiated }
 
     [Serializable]
@@ -14,14 +14,21 @@ namespace Gex.Universe
         public int id, resolve, commerce, expansion, caution, nextElection, seat, sectors;
         public int[] pressure=new int[Goods.Count], strengthByRole=new int[7];
         public int[] traffic=new int[Atlas.Count], attacks=new int[Atlas.Count];
+        public int nextSession, sessions;
         public int readiness, critical=-1, security, service, fatigue, campaign, regroupUntil;
         public int won, lost, fought, unitsLost, victories, launches, agendaSector=-1, investment=0;
         public int concern, mandate, emergencySince, recoverySince, nextInvestment;
         public int thrift, importDay, exportDay, netDay, netChange;
         public long exports, imports, lastBalance, tollsPaid, tollsTaken;
+        public long delivered, received, freightTrips, rawMined, rockMined, oilMined;
+        public long motors, propellant, distillate, stopped, factoryTicks, idleYards;
+        public int externalOrderAt;
         public bool distress, insolvency;
         public string policy;
         public long militarySpend;
+        public int relief, seek, needAt, lastAid, lastReliefNote, fallback, shipwright, relieved, reliefPlans, importsArrived, domesticSupplies;
+        public int economicDamage, civilianLosses, ruins, restored, reliefContracts, untilReview;
+        public string response;
     }
 
     [Serializable]
@@ -35,11 +42,15 @@ namespace Gex.Universe
     [Serializable]
     public sealed class War
     {
+        public Estimate outlookA=new Estimate(),outlookB=new Estimate();
         public int id, start, end, attacker, defender, sector, good=-1;
         public int baseA, baseB, balance, lossesA, lossesB, sortiesA, sortiesB, stalled;
         public int strengthA, strengthB, peakA, peakB, lastClash, supplies, ammunition;
         public int score, yes, firstShot, tollA, tollB, costA, costB, termsUntil;
+        public int consultAt, initialProspect, priorYes;
         public int unitsMined, protectedTransits;
+        public int nextRaidA, nextRaidB, raidA, raidB, civA, civB, plantsA, plantsB;
+        public long cargoDamage, industryDamage;
         public long tradeUnderTerms;
         public Claim claim;
         public Settlement result;
@@ -92,7 +103,7 @@ namespace Gex.Universe
             if(history.Count>=1024)history.RemoveAt(0);
             history.Add(entry);
             recorded?.Invoke(entry);
-            if(headline)News(action,sector,-1,a<0?-1:delegation[3*a],4);
+            if(headline)News(action,sector,-1,(uint)a>=Atlas.Nations?-1:delegation[3*a],4);
         }
         public bool CanMine(int f,int s,int g)
         {
@@ -125,6 +136,7 @@ namespace Gex.Universe
             cabinet.resolve=(admiral.courage+chair.ambition+admiral.skill+Roll(101))/4;
             cabinet.caution=(consul.empathy+chair.empathy+admiral.empathy+Roll(101))/4;
             cabinet.mandate++;
+            SetAgenda(cabinet);
         }
         void Elections(Government state)
         {
@@ -187,7 +199,7 @@ namespace Gex.Universe
                     int capacity=0,waiting=0,stopped=0,lines=0;
                     foreach(var s in sites)
                     {
-                        if(s.owner!=state.id || s.Building || s.paused || s.kind==Site.Port ||
+                        if(s.owner!=state.id || s.Project || s.paused || s.kind==Site.Port ||
                             s.kind==Site.Depot || s.target[g]<=0 || Produces(s,g))continue;
                         lines++;
                         capacity+=s.target[g];

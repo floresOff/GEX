@@ -78,7 +78,9 @@ static class Scenarios
             Check(ship.fittings[Engine]==1 && ship.fittings[Gun]==1 && ship.fittings.Sum()==2,"father's basic ship");
             Check(w.jobs.Count==0 && w.surveyRack==1 && !w.fields.Any(d=>d.Known(World.Player)) &&
                 w.sites.All(s=>s.incoming.Sum()==0),"no staged job, guaranteed coordinates or reservations");
-            var snapshot=World.Found(w.seed);
+            Check(w.rulers.SequenceEqual(Atlas.Rulers) && w.opening.district.SequenceEqual(Atlas.Rulers) &&
+                w.opening.changed==0,"all academies use the canonical political atlas");
+            var snapshot=World.Found(w.seed,true);
             Check(w.sites.All(s=>s.stock.SequenceEqual(snapshot.sites[s.id].stock)),"graduation does not manipulate stocks");
             w.Undock();
             Check(pilot.departed,"leave academy without obligations");
@@ -260,6 +262,11 @@ static class Scenarios
 
     public static void CheckAll()
     {
+        World.LossTests();
+        World.OrdersTests();
+        World.CompanyTests();
+        World.DistrictTests();
+        World.NeuralTests();
         World.MaintenanceTests();
         World.PolicyTests();
         for(int p=0;p<Atlas.Count;p++)

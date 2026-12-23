@@ -38,6 +38,11 @@ namespace Gex.Universe
 
         public Place Aim(Vessel v,out int sector)
         {
+            if(Seeding(v))
+            {
+                sector=v.watchTo;
+                return v.task==Activity.Geoscan?bands[v.prospect].center:Marker(v.watchTo,v.watchFrom);
+            }
             if(v.task==Activity.Escort)
             {
                 var leader=ships[v.escorted-1];sector=leader.sector;return FormationPoint(leader);
@@ -60,7 +65,8 @@ namespace Gex.Universe
         bool Move(Vessel v,Person p)
         {
             var destination=Aim(v,out int sector);
-            int target=v.task==Activity.Scout?-fields.Count-v.prospect-1:TargetBerth(v);
+            int target=v.task==Activity.Scout || v.task==Activity.Geoscan?-fields.Count-v.prospect-1:
+                Seeding(v)?-fields.Count-bands.Count-v.watchTo*Atlas.Count-v.watchFrom-1:TargetBerth(v);
             if(target==0)return true;
             NavigateLeg(v,target,sector,destination);
             if(v.wing!=0 && !FormUp(v,sector,destination,target))return false;
@@ -81,6 +87,12 @@ namespace Gex.Universe
                 if(v.wing!=0)FollowLeader(v);
                 return false;
             }
+            if(Seeding(v))
+            {
+                v.berth=0;
+                if(Length2(v.pos-destination)<=115*115){v.pace=0;return true;}
+                return Approach(v,destination,speed);
+            }
             if(v.task==Activity.Scout)
             {
                 v.berth=0;
@@ -93,7 +105,7 @@ namespace Gex.Universe
             return docked;
         }
 
-        bool FindWork(Vessel v,Person p)
+        bool MatchDuty(Vessel v,Person p)
         {
             if(v.fittings[Engine]==0) return false;
             switch(v.Plan.duty)
@@ -106,9 +118,10 @@ namespace Gex.Universe
                     int best=int.MinValue;
                     foreach(var s in sites)
                     {
-                        if(!s.Building || s.builder>=0 || s.paused || !Allowed(s.owner,v.owner,Kit)) continue;
-                        if(v.owner==Player && s.owner!=Player) continue;
-                        int score=(s.owner==v.owner ? 5 : 0)-Atlas.Distance(v.sector,s.sector);
+                        if(!(s.Building || s.rebuilding) || s.builder>=0 || s.paused || !Allowed(s.owner,v.owner,Kit)) continue;
+                        if(v.owner==Player && (s.owner!=Player || !CanDeliver(s,v) || !ServesOrder(v,s))) continue;
+                        int score=(s.owner==v.owner ? 5 : 0)+(s.rebuilding?9:0)-Atlas.Distance(v.sector,s.sector);
+                        score=score*10+(VoyageChance(v,v.sector,s.sector,Activity.ToBuild)-700)/42;
                         if(score>best) { best=score; choice=s; }
                     }
                     if(choice==null)
@@ -120,8 +133,9 @@ namespace Gex.Universe
                     v.task=Activity.ToBuild; p.plan=Intention.Career;
                     return true;
                 case Duty.Escort:
+                    if(v.owner!=Player && ReconOrder(v,p))return true;
                     if(MilitaryOrder(v,p))return true;
-                    int target=v.restrictSector;
+                    int target=PatrolArea(v);
                     if(target<0)
                     {
                         int high=int.MinValue;
@@ -129,7 +143,9 @@ namespace Gex.Universe
                         {
                             if(!Allowed(rulers[i],v.owner,Gun)) continue;
                             int score=danger[i]-protection[i]-5*Atlas.Distance(v.sector,i)+Roll(25);
-                            if(rulers[i]==v.owner) score+=14;
+                            if(rulers[i]==v.owner)score+=14;
+                            if(networks[v.owner].avoid[i]>tick)score+=32;
+                            score+=(VoyageChance(v,v.sector,i,Activity.Patrol)-700)/47;
                             if(score>high) { high=score; target=i; }
                         }
                     }
@@ -155,7 +171,7 @@ namespace Gex.Universe
                 return;
             }
             var p=people[v.captain];
-            if(v.campaign>0 && (!wars[v.campaign-1].Active ||
+            if(v.campaign>0 && (!wars[v.campaign-1].Active || v.raid!=0 && raiders[v.raid-1].end!=0 ||
                 v.task==Activity.Defend && (v.health<42 || v.Fill<16 || tick>=v.tourEnd)))
                 Withdraw(v);
             if(v.wait>0) { v.wait--; return; }
@@ -191,6 +207,7 @@ namespace Gex.Universe
                         v.wait=passengerLine?14+Roll(14):8+Roll(13);
                         if(v.dock<0) { v.goal=v.sector; v.task=Activity.Returning; }
                     }
+                    else ObserveTrip(v);
                     return;
                 case Activity.Refitting:
                     // Resuming an older save that was waiting for a repair crew.
@@ -208,10 +225,12 @@ namespace Gex.Universe
                 case Activity.Service:
                 case Activity.Decommission:
                     CompleteService(v,p);break;
+                case Activity.KitOut: FetchGear(v,p);break;
+                case Activity.Relay: case Activity.Minefield: case Activity.Geoscan: DeployGear(v,p);break;
                 case Activity.Mobilize: SupplySortie(v,p);break;
                 case Activity.Deploy:
                     v.dock=-1;v.task=Activity.Defend;v.tourEnd=tick+115+Roll(125);
-                    p.Remember("Позиция у переходов · "+Atlas.Names[v.sector]);
+                    p.Remember(v.raid==0?"Позиция у переходов · "+Atlas.Names[v.sector]:OperationName(v));
                     break;
                 case Activity.Scout: SurveyArrival(v,p);break;
                 case Activity.ToPickup: Collect(v); break;
@@ -221,7 +240,8 @@ namespace Gex.Universe
                 case Activity.Embark: Embark(v); break;
                 case Activity.Ferry: Arrive(v); break;
                 case Activity.Patrol:
-                    int strength=3+v.fittings[Gun]+v.fittings[Turret]+p.skill/20;
+                    Sweep(v,p);
+                    int strength=3+v.fittings[Gun]+v.fittings[Turret]+Proficiency(p,Discipline.Command)/20;
                     protection[v.sector]=Math.Min(54,protection[v.sector]+strength);
                     if(danger[v.sector]>12) danger[v.sector]--;
                     p.Remember("Патруль · "+Atlas.Names[v.sector]);
@@ -238,12 +258,15 @@ namespace Gex.Universe
 
         void Finish(Vessel v)
         {
+            CloseTrip(v,true);
+            if(v.runFor!=0)EndRun(v);
             if(v.wing!=0)ReleaseWing(v,true);
             v.task=v.hold ? Activity.Standby : Activity.Idle; v.goal=v.pickup=v.field=-1;
             v.goods=-1; v.quantity=v.pay=v.cost=v.load=0;
             v.wait=2+Roll(4);
             var p=people[v.captain];
             v.trips++; p.jobs++; p.fatigue=Math.Min(100,p.fatigue+4+Roll(8));
+            if(v.owner==Player)LogDuty(v,p);
             if(p.jobs%(7-p.ambition/25)==0 && p.skill<100) p.skill++;
         }
 
@@ -253,7 +276,10 @@ namespace Gex.Universe
                 good>=Count || good< -1) return Say("Неверное назначение");
             var v=ships[shipId];
             if(v.owner!=Player || !v.Active) return Say("Недоступный корабль");
+            if(FlightOffice(v)>0)return Say("Сначала верни управление флотом");
             if(!hold && v.captain<0) return Say("Назначь капитана");
+            if(!hold && Group(v)?.paused==true)return Say("Возобнови работу флота в разделе «Компания»");
+            if(!hold && Staff(v.captain)?.leaving==true)return Say("Капитан завершает контракт");
             v.hold=hold; v.restrictSector=sector; v.restrictGood=good;
             if(!hold) v.rendezvous=0;
             if(v.task==Activity.Standby && !hold) { v.task=Activity.Idle; v.wait=0; }
@@ -280,9 +306,12 @@ namespace Gex.Universe
             if(dock<0 || id<0 || id>=ships.Count || id==personalShip) return Say("Нужен общий док");
             if(Flagship.passenger>=0)return Say("Сначала доставь пассажира в город назначения");
             var next=ships[id];
+            if(FlightOffice(next)>0)return Say("Сначала верни управление флотом");
+            if(ReservedPost(Profession.Captain,id)>0)return Say("К этому кораблю уже направляется капитан");
             if(next.owner!=Player || next.dock!=dock || !next.Active ||
                 (next.task!=Activity.Standby && next.task!=Activity.Idle)) return Say("Оба корабля должны стоять у одного причала");
             if(next.Plan.space<Space(cargo)) return Say("Трюм второго корабля слишком мал");
+            Detach(next);
             var old=Flagship;
             if(next.captain>=0)
             {

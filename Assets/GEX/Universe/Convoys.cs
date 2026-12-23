@@ -19,11 +19,13 @@ namespace Gex.Universe
                 int s=planned.path[i];
                 exposure+=Threat(leader,s)-Threat(leader,s,true);
             }
-            if(exposure<12)return;
+            bool guarded=leader.group>0 && Orders(leader)?.policy==Conduct.Guarded;
+            if(!guarded && exposure<12)return;
             var pilot=people[leader.captain];
             int value=leader.passenger>=0?34:Math.Min(40,leader.load*ticker[leader.goods]/230);
             int need=exposure*2+value+pilot.fatigue/3+(100-leader.health)/2+(pilot.carefulUntil>tick?18:0);
-            if(need<12+pilot.courage/3+Roll(38))return;
+            if(guarded)need=Math.Max(120,need);
+            if(!guarded && need<12+pilot.courage/3+Roll(38))return;
             ledger.guardRequests++;
             Vessel chosen=null;
             float best=float.MaxValue;
@@ -34,21 +36,25 @@ namespace Gex.Universe
                     other.movedAt==tick || other.health<60 || other.Fill<35 || other.Radius>16 ||
                     other.riding || other.sweep!=0 || other.wait>12 || other.task!=Activity.Idle && other.task!=Activity.Patrol ||
                     other.fittings[Engine]==0 || other.fittings[Gun]+other.fittings[Turret]==0)continue;
+                if(other.owner==Player && other.group!=leader.group)continue;
+                if(other.group>0 && (Group(other).paused || Orders(other)?.mode==Mandate.Patrol))continue;
                 bool ally=other.owner!=leader.owner;
                 if(ally && (other.owner==Player || leader.owner==Player || !Pair(other.owner,leader.owner).alliance))continue;
                 var officer=people[other.captain];
                 if(officer.fatigue>=72 || CurrentWar(other.owner)!=null && (ally || officer.courage>=45))continue;
                 float distance=(other.pos-leader.pos).Length;
                 float delay=distance/Math.Max(1,Cruise(other,officer));
-                if(delay>12 || delay*6>need || other.Range<distance+planned.fuel*leader.Plan.rangePerUnit+3400)continue;
+                if(delay>(guarded?24:12) || delay*6>need || other.Range<distance+planned.fuel*leader.Plan.rangePerUnit+3400)continue;
                 float score=delay+(ally?2:0)+officer.fatigue*.04f-officer.skill*.03f;
                 if(score<best){best=score;chosen=other;}
             }
             if(chosen==null)return;
+            chosen.forecast.until=0;
+            chosen.runFor=chosen.stage=0; // A patrol yields its place in a finite queue to this convoy.
             chosen.task=Activity.Escort;chosen.escorted=leader.id+1;chosen.wait=0;chosen.berth=0;
             chosen.goal=chosen.dock=-1;
             chosen.route=new Itinerary();chosen.rail=chosen.blockedRail=0;
-            leader.wing=chosen.id+1;leader.meeting=tick+17;
+            leader.wing=chosen.id+1;leader.meeting=tick+(guarded?30:17);
             leader.formationY=leader.pos.y>=0?96:-96;
             leader.formed=false;
             people[chosen.captain].plan=Intention.Security;
@@ -122,6 +128,7 @@ namespace Gex.Universe
                 leader.formed=true;leader.joinedAt=tick;
                 SetPath(leader,Plot(leader,sector,destination,true,leader.route.excluded),target);
                 ledger.convoys++;
+                if(leader.group!=0)Group(leader).escorts++;
                 if(leader.owner!=guard.owner)ledger.alliedGuards++;
                 people[leader.captain].Remember("Под охраной "+guard.CallSign+" · "+Atlas.Names[sector]);
                 people[guard.captain].Remember("Сопровождаю "+leader.CallSign+" · "+Atlas.Names[sector]);
@@ -137,8 +144,9 @@ namespace Gex.Universe
             {
                 ledger.guardsReturned++;
                 int fee=10+Math.Min(45,(tick-leader.joinedAt)/2);
-                if(guard.owner!=leader.owner && Available(leader.owner)>=fee)
+                if(guard.owner!=leader.owner && FlightCredit(leader)>=fee)
                 {
+                    PayFromOffice(leader,fee);
                     Transfer(leader.owner,guard.owner,fee);
                     guard.profit+=fee;leader.profit-=fee;
                 }
@@ -177,9 +185,9 @@ namespace Gex.Universe
             var guard=ships[leader.wing-1];
             if(guard.sector!=leader.sector || Length2(guard.pos-leader.pos)>180*180)return false;
             ledger.defended++;
-            int remaining=Math.Max(15,guard.health-2-Roll(8));
-            guard.damageTaken+=guard.health-remaining;
-            guard.health=remaining;
+            int hit=2+Roll(8)+(AtRisk(guard.owner,guard.sector)?17:0);
+            HitHull(guard,hit,AtRisk(guard.owner,guard.sector)?CurrentWar(guard.owner):null,LossCause.Ambush);
+            if(!guard.Active)return true;
             var pilot=people[guard.captain];
             pilot.fatigue=Math.Min(100,pilot.fatigue+6);
             pilot.Remember("Прикрыл "+leader.CallSign+" · "+Atlas.Names[leader.sector]);

@@ -24,11 +24,19 @@ namespace Gex.Universe
             outgoing=new int[Goods.Count], buildStock=new int[Goods.Count], lines=new int[4];
         public int[] cycles=new int[4];
         public int buildLeft, builder=-1, created, commissioned;
+        public int hub, arm, access, dailyLimit, booked, governor, linkedUnits;
+        public bool isolated;
         public int condition=85, residents, workers, shortage=-1, shortageSince, orders, homeCount;
         public long balance, turnover;
         public int procurement;
         public int orderOwner=-1, orderLeft, orderTime;
         public Hull order;
+        public Estimate forecast=new Estimate();
+        public int lastBlocked;
+        public int integrity=100, struck, damageWar, rebuildLeft, rebuildAt, downSince;
+        public bool rebuilding;
+        public bool Ruin=>rebuildLeft>0;
+        public bool Project=>Building || Ruin;
         public bool paused;
         public bool Building => buildLeft>0;
         public bool Ordered => orderOwner>=0;
@@ -40,7 +48,7 @@ namespace Gex.Universe
     }
 
     public enum Activity { Idle, ToPickup, Deliver, ToField, Extract, ToBuild, Assemble, Ferry,
-        Patrol, Returning, Standby, Refitting, Wreck, Embark, Refuel, Scout, Mobilize, Deploy, Defend, Escort, Service, Decommission }
+        Patrol, Returning, Standby, Refitting, Wreck, Embark, Refuel, Scout, Mobilize, Deploy, Defend, Escort, Service, Decommission, KitOut, Relay, Minefield, Geoscan }
     [Serializable]
     public sealed class Vessel
     {
@@ -58,6 +66,11 @@ namespace Gex.Universe
         public long ServiceDue => lastService+Interval;
         public long ServiceLife => (5+Radius/9)*((long)Interval);
         public int WearPercent => (int)Math.Min(999,(Wear-lastService)*100/Interval);
+        public Estimate forecast=new Estimate();
+        public int group, runFor, stage;
+        public int watchFrom, watchTo, watched, reportChance, payload;
+        public int funded, raid, destroyedAt, lostTo, lostGoods=-1, lostUnits;
+        public string rationale;
         public int prospect=-1;
         public int campaign, tourEnd, lastShot, shotAt, wing, escorted, meeting, joinedAt, formationY;
         [NonSerialized]public int movedAt;
@@ -104,6 +117,7 @@ namespace Gex.Universe
     public sealed class Person
     {
         public int id, race, faction, age, origin, home, station, ship=-1, post=-1;
+        public int employee, navigation, commerce, engineering, command;
         public int family, kin=-1, friend=-1, trust, relation, skill, courage, empathy, ambition, fatigue, wealth;
         public int influence, jobs, lastMove, nextChoice, preferred=-1, vote, portrait;
         public bool followed;
@@ -126,6 +140,7 @@ namespace Gex.Universe
         public int a,b, value, flow, net, conflict, supply, talks, support, votes, lastDecision, dispute;
         public int[] positions=new int[6];
         public int war, truce, freeUntil, rightsUntil, licensedSide=-1, licenseSector=-1, licenseGood=-1;
+        public int legacy;
         public int balance, trade, incidents, strainA, strainB, claimsAt, lastTalks, settlement;
         public bool alliance;
         public string reason;
@@ -167,17 +182,26 @@ namespace Gex.Universe
         public int convoys, defended, failedLinks, escortedHops, convoyRails, guardsReturned, alliedGuards, guardRequests;
         // retirements includes hull losses. Recovered hardware is an internal transfer.
         public int overhauls, repairs, reclaimed, dismantled, delayedService;
+        public int civilians, patrolLosses, combatLosses, goodsLost, barred, bombardments, raids, diversions;
+        public int ruins, rebuilt, reliefLoads, reliefMines, borrowedYards, shiftsLost, blockedYards;
+        public long cargoLost, plantLost, rebuildingTime, lostAssets, recoveredCapacity;
+        public int[] casualties=new int[7], cargoDestroyed=new int[Goods.Count], storesDestroyed=new int[Goods.Count];
         public long serviceRevenue;
         public int fills, dryTanks, sidesteps, yields, gateHolds;
         public int discoveries, exhausted, relocated, deployments, prospects;
+        public int spectrometers, deactivated, newSamples, renewals;
         public int plotted, detours, risks, direct, recharted, railForward, railBack, railFallback, hostileRuns;
+        public long wages, staffTransfers, internalCargo, devolved;
+        public int expansions, ministerOrders;
+        public int relaysPlaced, relaysDiscovered, relaysExpired, minefields, covert, detonations, swept, disarmed, mineLosses;
+        public int promotions, resignations, missedPayroll;
         public int voyages, batches, commissions, launches, retirements, migrations, ballots, incidents, fulfilled, hires, charters;
     }
 
     [Serializable]
     public sealed partial class World
     {
-        public const int Format=5, Day=600, Samples=36;
+        public const int Format=6, Day=600, Samples=36;
         public int version=Format, tick, random, seed, sampleCount, sampleIndex, storm=-1, surge=-1;
         public List<Station> sites=new List<Station>();
         public List<Vessel> ships=new List<Vessel>();

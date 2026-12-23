@@ -8,6 +8,19 @@ static class Program
 {
     static int Main(string[] args)
     {
+        if(args.Length==5 && args[0]=="impact"){World.ImpactStudy(int.Parse(args[1]),int.Parse(args[2]),int.Parse(args[3]),args[4]);return 0;}
+        if(args.Length==1 && args[0]=="neural"){World.NeuralTests();return 0;}
+        if(args.Length==1 && args[0]=="district"){World.DistrictTests();return 0;}
+        if(args.Length==2 && args[0]=="starts"){Starts.Check(int.Parse(args[1]));return 0;}
+        if((args.Length==5 || args.Length==6) && args[0]=="school")
+        {
+            School.Run(int.Parse(args[1]),int.Parse(args[2]),int.Parse(args[3]),args[4],args.Length==6?int.Parse(args[5]):int.MaxValue);
+            return 0;
+        }
+        if(args.Length==4 && args[2]=="collect"){ Collect.Run(int.Parse(args[0]),int.Parse(args[1]),args[3]);return 0; }
+        if(args.Length==1 && args[0]=="damage"){World.LossTests();return 0;}
+        if(args.Length==1 && args[0]=="fleet"){World.OrdersTests();return 0;}
+        if(args.Length==1 && args[0]=="company"){World.CompanyTests();return 0;}
         if(args.Length==3 && args[0]=="supply"){ SupplyStudy.Run(int.Parse(args[1]),args[2]);return 0; }
         if(args.Length==4 && args[2]=="history"){ HistoryStudy.Run(int.Parse(args[0]),int.Parse(args[1]),args[3]);return 0; }
         Scenarios.CheckAll();

@@ -95,7 +95,11 @@ namespace Gex
                 bool allowed=sim.Allowed(sim.rulers[sector],Atlas.Player,Goods.Kit);
                 Btn(r,End-106,317,"Осмотреть участок",()=>game.SetCourse(new Destination(sector,Landmark.Point,Atlas.Plot(sector,plot).Vector())));
                 Btn(r,End-56,317,allowed?"Начать   −"+Money(spec.fee):"Нет доступа",
-                    allowed && sim.Cash>=budget?()=>Check(sim.Build(sector,plot,plan)):null,true);
+                    allowed && sim.Cash>=budget?()=>
+                {
+                    bool ok=sim.Build(sector,plot,plan);Check(ok);
+                    if(ok)EstatePage(sim.sites[sim.sites.Count-1]);
+                }:null,true);
             }
         }
         void Yards()
@@ -156,7 +160,7 @@ namespace Gex
             var v=sim.ships[vessel]; bool own=v.owner==Atlas.Player,helm=v.id==sim.personalShip;
             Head(x,181,helm?game.CraftName:v.Plan.name,b,v.CallSign,mint);
             PairLine(x,230,b,"Местоположение",Names[v.sector],Civic(v.sector));
-            PairLine(x,263,b,"Задача",helm?"Вы у штурвала":Sim.Tasks[(int)v.task]);
+            PairLine(x,263,b,"Задача",helm?"Вы у штурвала":v.raid>0?sim.OperationName(v):Sim.Tasks[(int)v.task]);
             PairLine(x,296,b,"Капитан",helm?(sim.pilot?.name??"Вы"):v.captain<0?"Вакансия":sim.people[v.captain].name);
             PairLine(x,329,b,"Состояние корпуса",v.health+"%",v.health>55?mint:amber);
             Gauge(x,353,b,v.health/100f,mint);
@@ -178,7 +182,8 @@ namespace Gex
                     Text(x+10,y+17,Goods.Name[id],16,white);
                     Text(x+b-10,y+17,"× "+sim.cargo[id],16,mint,RightAlign);
                 });
-                Btn(x,End-57,b,game.InPort?"Рынок в доке":"Ближайшие станции",()=>
+                Btn(x+b*.5f,End-57,b*.50f,"Флоты и задания",()=>OpenCompany(1));
+                Btn(x,End-57,b*.48f,game.InPort?"Рынок в доке":"Ближайшие станции",()=>
                     {if(game.InPort)Inspect(sim.dock);else OpenSector(ship.sector);});
             }
             else
@@ -199,7 +204,7 @@ namespace Gex
                     PairLine(x,596,b,"До ТО  /  заменено",Mathf.Max(0,100-v.WearPercent)+"%   /   "+v.services+" мод.",
                         v.WearPercent>=100?amber:mint);
                 if(v.captain>=0)Btn(x,End-106,b*.49f,"Профиль капитана",()=>Profile(v.captain));
-                else if(own && v.Active)Btn(x,End-106,b*.49f,"Нанять капитана",()=>Recruit(v.id,-1),true);
+                else if(own && v.Active)Btn(x,End-106,b*.49f,sim.ReservedPost(Profession.Captain,v.id)>0?"Капитан в пути":"Назначить капитана",()=>FillPost(Profession.Captain,v.id),true);
                 Btn(x+b*.51f,End-106,b*.49f,"Перехватить курс",v.Active?()=>game.SetCourse(Destination.For(v)):null);
                 if(!own)Btn(x,End-56,b,"Показать маршрут на карте",v.Active?()=>ShowPlan(v):null);
                 if(own)
@@ -217,7 +222,7 @@ namespace Gex
             {
                 Head(r,181,"Приказы",317);
                 Btn(r+207,161,110,"Маршрут",()=>shipPage=1,false,35,cyan,14);
-                Text(r,231,"Район работы",16,white);
+                Btn(r,214,317,v.group>0?"Флот   /   "+sim.Group(v).name:"Флоты и задания",()=>FleetPage(v),false,35,cyan,16);
                 Sectors(r,258,317,id=>Check(sim.Assign(v.id,v.hold,id,v.restrictGood)),v.restrictSector);
                 Btn(r,417,317,"Все секторы",()=>Check(sim.Assign(v.id,v.hold,-1,v.restrictGood)),v.restrictSector<0);
                 PairLine(r,486,317,"Район",v.restrictSector<0?"Любой":Names[v.restrictSector]);

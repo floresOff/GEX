@@ -7,13 +7,13 @@ namespace Gex.Universe
     {
         public const float RailRate=.1f, BoostRate=2.7f;
 
-        public static bool Pump(Station s)=>!s.Building && (s.kind==Site.Port || s.kind==Site.City ||
+        public static bool Pump(Station s)=>!s.Project && (s.kind==Site.Port || s.kind==Site.City ||
             s.kind==Site.Yard || s.kind==Site.FuelWorks || s.kind==Site.Depot);
 
         public static bool Serves(Station s,int good)
         {
             if(good==Fuel)return Pump(s);
-            return good==Cell && !s.Building && (s.kind==Site.Solar || s.kind==Site.City ||
+            return good==Cell && !s.Project && (s.kind==Site.Solar || s.kind==Site.City ||
                 s.kind==Site.Yard || s.kind==Site.Port || s.kind==Site.Depot);
         }
 
@@ -37,12 +37,12 @@ namespace Gex.Universe
 
         public int PumpStock(Station station,int owner=Player,int good=Fuel)
         {
-            if(station==null || !Serves(station,good) || station.paused || !Allowed(owner,station.owner,good))return 0;
+            if(station==null || station.owner==Player && owner!=Player && (station.access&2)==0 || !Serves(station,good) || station.paused || !Allowed(owner,station.owner,good))return 0;
             int reserve=good==Cell ? station.kind==Site.City?40:station.kind==Site.Yard?55:0 :
                 station.kind==Site.Yard?50:0;
             return Math.Max(0,station.Free(good)-reserve);
         }
-        public int PowerStock(Station station,Vessel ship)=>PumpStock(station,ship.owner,ship.Plan.energy);
+        public int PowerStock(Station station,Vessel ship)=>station==null || !CanPurchase(station,ship)?0:PumpStock(station,ship.owner,ship.Plan.energy);
         public Station FuelStop(Vessel ship)
         {
             Station best=null;
@@ -54,7 +54,7 @@ namespace Gex.Universe
                 int hops=Atlas.Distance(ship.sector,s.sector);
                 if(hops*110>score)continue;
                 int price=ship.owner==s.owner ? 0 : Ask(s,ship.Plan.energy,ship.owner);
-                if(price>Available(ship.owner))continue;
+                if(price>FlightCredit(ship))continue;
                 int distance=hops==0?(int)(ship.pos-s.pos).Length:hops*4400+2200;
                 int rank=distance/36+price*2+(stock<Math.Min(15,ship.Plan.tank-ship.fuel)?36:0);
                 if(rank>=score)continue;
@@ -70,7 +70,7 @@ namespace Gex.Universe
             int amount=Math.Min(requested,Math.Min(ship.Plan.tank-ship.fuel,PowerStock(station,ship)));
             if(amount<=0)return 0;
             if(station.owner==ship.owner)return amount;
-            long cash=Available(ship.owner);
+            long cash=FlightCredit(ship);
             for(int i=0;i<amount;i++)
             {
                 int cost=Quote(station,ship.Plan.energy,true,ship.owner,-i);
@@ -83,6 +83,7 @@ namespace Gex.Universe
         {
             int amount=FuelQuote(station,ship,requested,out bill);
             if(amount<=0)return 0;
+            PayFromOffice(ship,bill);
             Transfer(ship.owner,station.owner,bill);
             int good=ship.Plan.energy;
             station.stock[good]-=amount;

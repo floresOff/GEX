@@ -28,6 +28,8 @@ namespace Gex.Universe
             Motion Proposal()=>world.Evaluate(cabinet,rival,pair);
             Check(Proposal().score==0,"no cause, no war");
             cabinet.pressure[seam.good]=87;
+            Check(Proposal().score==0 && !seam.Known(a),"no claim based on a hidden pocket");
+            world.Reveal(seam,a);
             Check(!world.CanMine(a,sector,seam.good) && Proposal().claim==Claim.Mining && Proposal().score>=76,"denied access during shortage");
             cabinet.pressure[seam.good]=0;pair.trade=18000;pair.balance=pair.a==a?-13000:13000;
             Check(Proposal().claim==Claim.Trade && Proposal().score>=76,"import imbalance");

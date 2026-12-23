@@ -31,6 +31,7 @@ namespace Gex
             var info=new FileInfo(file);
             if(info.Length<=0 || info.Length>96L*1024*1024)throw new InvalidDataException("Неверный размер снимка");
             var snapshot=JsonUtility.FromJson<World>(File.ReadAllText(file,Encoding.UTF8));
+            snapshot?.UpgradeInstitutions();
             if(snapshot==null || snapshot.version!=World.Format || snapshot.dock<0 || snapshot.pilot==null)
                 throw new InvalidDataException("Снимок несовместим с этой версией");
             snapshot.Validate();
@@ -75,7 +76,8 @@ namespace Gex
                         (license?w.claim==Claim.Mining && w.unitsMined>0:w.claim==Claim.Territory || w.claim==Claim.Liberation));
                     if(war!=null)hud.OpenWar(war.id);else hud.OpenHistory(1);
                 }
-                else hud.OpenHistory(3);
+                else if(file.EndsWith("-company.gex",StringComparison.OrdinalIgnoreCase))hud.OpenDelegation();
+                else if(!hud.OpenIntelligenceCase(file))hud.OpenHistory(3);
                 return true;
             }
             catch(Exception e)

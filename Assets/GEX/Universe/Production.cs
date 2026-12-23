@@ -24,9 +24,16 @@ namespace Gex.Universe
         {
             if(s.shortage!=g) s.shortageSince=tick;
             s.shortage=g;
+            if(g>=0)s.lastBlocked=tick;
         }
         public string Status(Station s)
         {
+            if(s.Ruin)
+            {
+                if(!s.rebuilding)return tick<s.rebuildAt?"Разбор завалов":"Ждёт восстановления";
+                if(s.shortage>=0)return "Ремонт · "+Name[s.shortage];
+                return s.builder<0?"Поиск строителя":"Восстановление · "+s.rebuildLeft+" с";
+            }
             if(s.paused) return "Приостановлено";
             if(s.Building && s.builder<0) return "Ожидает строителя";
             if(s.shortage>=0) return "Нужно · "+Name[s.shortage];
@@ -43,8 +50,9 @@ namespace Gex.Universe
 
         public int WorkRate(Station s)
         {
-            if(s.paused) return 0;
-            int speed=75+Math.Min(3,s.workers)*6+(s.manager<0 ? 0 : people[s.manager].skill/4);
+            if(s.paused || s.Ruin) return 0;
+            int speed=s.owner==Player?StationSkill(s):75+Math.Min(3,s.workers)*6+(s.manager<0 ? 0 : people[s.manager].skill/4);
+            if(s.integrity<100)speed=speed*(36+s.integrity*64/100)/100;
             if(s.kind==Site.Solar) speed=speed*sunlight[s.sector]/100;
             if(Front(s.sector)!=null)speed=speed*68/100;
             if(storm==s.sector) speed=speed*(s.kind==Site.Solar ? 23 : 67)/100;
@@ -53,7 +61,9 @@ namespace Gex.Universe
 
         void Industry(Station s)
         {
+            if(s.Ruin){Rebuild(s);return;}
             if(s.paused) return;
+            if(s.integrity<100 && tick%60==s.id%60)Patch(s);
             if(s.Building) { Construction(s); return; }
             if(s.kind==Site.City)
             {
@@ -75,8 +85,19 @@ namespace Gex.Universe
                 Spend(s,r.inputs,ledger.processed);
                 s.stock[r.product]+=r.batch;
                 ledger.made[r.product]+=r.batch;
+                if(s.owner!=Player)
+                {
+                    if(r.product==Engine)nations[s.owner].motors+=r.batch;
+                    else if(r.product==Fuel)nations[s.owner].propellant+=r.batch;
+                    else if(r.product==Distillate)nations[s.owner].distillate+=r.batch;
+                }
                 s.cycles[i]++;
                 ledger.batches++;
+            }
+            if(s.owner!=Player && recipes.Length>0)
+            {
+                nations[s.owner].factoryTicks++;
+                if(shortage>=0)nations[s.owner].stopped++;
             }
             Short(s,shortage);
         }
@@ -140,7 +161,7 @@ namespace Gex.Universe
         {
             if(site<0 || site>=sites.Count || (uint)hull>=Plans.Ships.Length) return Say("Неизвестный заказ");
             var s=sites[site];
-            if(s.kind!=Site.Yard || s.Building || s.paused) return Say("Нужна действующая верфь");
+            if(s.kind!=Site.Yard || s.Project || s.paused) return Say("Нужна действующая верфь");
             if(s.Ordered) return Say("Стапель занят");
             if(!Allowed(s.owner,Player,Frame)) return Say("Нет разрешения на строительство");
             int price=PriceOf(s,hull);
@@ -174,7 +195,7 @@ namespace Gex.Universe
             if(s.orderLeft==0)
             {
                 Short(s,Missing(s,plan.parts));
-                if(s.shortage>=0) return;
+                if(s.shortage>=0){ledger.blockedYards++;if(s.owner!=Player)nations[s.owner].idleYards++;return;}
                 // Keep components in the yard, reserved for assembly. No goods vanish in a saved half-built order.
                 foreach(var p in plan.parts) s.outgoing[p.good]+=p.count;
                 s.orderLeft=plan.seconds;
@@ -188,7 +209,10 @@ namespace Gex.Universe
             if(v.owner==Player) { v.hold=true; v.task=Activity.Standby; }
             ledger.launches++; s.orders++;
             if(v.owner!=Player)nations[v.owner].launches++;
-            s.orderOwner=-1; s.orderTime=tick+150+Roll(125);
+            s.orderOwner=-1;
+            // Scheduled industrial launches use one slipway. Refit the gantry
+            // and service the docks before accepting another government order.
+            s.orderTime=tick+Day/2+plan.seconds+Roll(120);
             Short(s,-1);
             News(s.name+" · спущен "+v.CallSign+" · "+v.Plan.name,s.sector,s.id,captain,2);
         }

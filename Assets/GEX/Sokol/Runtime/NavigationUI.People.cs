@@ -65,7 +65,8 @@ namespace Gex
             {
                 Text(r,627,crewSite>=0?"Вакансия управляющего":"Вакансия капитана",16,dim,Left,314);
                 bool ok=p.ship<0 && p.preferred<0 && p.job==Profession.Local && sim.Location(p)==sector;
-                Btn(r,End-60,317,"Нанять   −"+Money(sim.Salary(p)),!ok?null:()=>
+                int pay=sim.Wage(p,crewShip>=0?Profession.Captain:Profession.Director,Mathf.Max(crewShip,crewSite));
+                Btn(r,End-60,317,"Нанять   ·   "+Money(pay)+"/сут.",!ok?null:()=>
                 {
                     int target=crewShip,place=crewSite;
                     bool success=sim.Hire(p.id,target,place);
@@ -75,7 +76,17 @@ namespace Gex
                     else Inspect(place);
                 },true);
             }
-            else Copy(r,635,313,"Для найма открой свободный корабль в разделе «Флот» или свою станцию и выбери вакансию.",15,4);
+            else if(p.employee>0)
+            {
+                PairLine(r,635,317,"Зарплата в сутки",Money(sim.Salary(p)),mint);
+                Btn(r,End-60,317,"Управлять сотрудником",()=>StaffPage(p.id),true);
+            }
+            else if(sim.Applicant(p))
+            {
+                PairLine(r,635,317,"Ставка в резерве",Money(sim.Salary(p))+"/сут.",mint);
+                Btn(r,End-60,317,"Предложить должность",()=>StaffPage(p.id),true);
+            }
+            else Copy(r,635,313,"Этот житель уже занят. Свободных специалистов можно найти в разделе «Компания».",15,4);
         }
 
         int budgetNation=-1;

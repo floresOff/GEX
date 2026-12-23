@@ -70,6 +70,17 @@ namespace Gex.Universe
         // ledger. Extend that world without regenerating the player, belts, citizens or jobs.
         public void UpgradeInstitutions()
         {
+            if(version==Format)
+            {
+                if(satellites==null)satellites=new List<SampleBeacon>();
+                if(channels!=null)foreach(var f in channels)if(f.results==null)
+                {
+                    f.results=new int[Slots];
+                    if(f.reviewed>0 && f.lastOutcome>=0)f.results[(f.reviewed/Window-1)%Slots]=f.lastOutcome==1?1:-1;
+                }
+                return;
+            }
+            if(version==5){UpgradeCompany();return;}
             if(version!=4)return;
             if(cargo.Length!=Count || ledger.opening.Length!=Count)throw new InvalidOperationException("Старая таблица товаров");
             nations=new Government[Atlas.Nations]; rulers=(int[])Atlas.Rulers.Clone();
@@ -83,7 +94,7 @@ namespace Gex.Universe
             }
             FormGovernments();
             ChronicleDay();
-            version=Format;
+            UpgradeCompany();
         }
     }
 }

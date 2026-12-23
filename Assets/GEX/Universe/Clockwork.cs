@@ -14,12 +14,19 @@ namespace Gex.Universe
         public void Step()
         {
             tick++;
+            if(tick%Day==0)foreach(var s in sites)s.booked=0;
             Prospecting();
             Climate();
             if(tick%Day==0)Strategy();
+            Sessions();
+            if(tick%10==0)CheckPerimeter();
+            if(tick%120==0)ReviewSupply();
             if(tick%30==0)ResolveFronts();
             Society();
+            DistrictsWork();
+            if(forces.Count>0 && tick%30==0)foreach(var f in forces)if(!f.dissolved)ChooseLeader(f);
             foreach(var s in sites) Industry(s);
+            WatchPlants();
             Requests();
             if(charter>0 && tick>=pickupDeadline && Flagship.passenger<0) CancelCharter(true);
             // Vary first mover fairly. A vessel created above gets the same saved ID on every run.
@@ -34,6 +41,7 @@ namespace Gex.Universe
                     if((ship.Plan.duty==Duty.Escort)==(pass==1))Fleet(ship);
                 }
             if(tick%30==0) RecordPrices();
+            if(tick%Window==0) ReviewSignals();
             if(tick%Day==0) {Investment();ChronicleDay();}
         }
 
@@ -64,8 +72,12 @@ namespace Gex.Universe
         {
             VerifyPolitics();
             VerifyAlmanac();
+            VerifyStaff();
+            CheckForces();
+            VerifyDamage();
+            VerifySignals();VerifyPerimeter();VerifyAdvisers();
             Require(version==Format && tick>=0 && random!=0,"save header");
-            Require(sites.Count>=Atlas.Count && sites.Count<=Atlas.Count*20 && ships.Count>0,"world size");
+            Require(sites.Count>=Atlas.Count && sites.Count<=Atlas.Count*42 && ships.Count>0,"world size");
             Require(bank.Length==Player+1 && people.Count>0 && treaties.Count==Atlas.Nations*(Atlas.Nations-1)/2,"polities");
             Require(personalShip>=0 && personalShip<ships.Count && Flagship.owner==Player && Flagship.captain<0,"flagship");
             Require(ships.Count-ledger.retirements==ActiveShips.Count && ledger.dismantled+ledger.wrecks<=ledger.retirements,"active fleet index");
@@ -87,9 +99,11 @@ namespace Gex.Universe
             long[] due=new long[bank.Length];
             foreach(var s in sites)
             {
-                Require(s.procurement>=0 && s.procurement<=(s.Building ? BuildReserve(s.kind) : 0),"construction budget");
+                Require(s.procurement>=0 && s.procurement<=(s.Project ? BuildReserve(s.kind) : 0),"construction budget");
                 due[s.owner]+=s.procurement;
             }
+            foreach(var e in payroll) due[Player]+=e.fare;
+            due[Player]+=CheckOffices();
             int[] claims=new int[fields.Count];
             int[,] inbound=new int[sites.Count,Count], outbound=new int[sites.Count,Count];
             var names=new HashSet<string>();
@@ -192,7 +206,7 @@ namespace Gex.Universe
                 Require(sites[s.id]==s && (uint)s.sector<Atlas.Count && (uint)s.kind<Plans.Sites.Length &&
                     (uint)s.owner<=Player,"site");
                 if(s.manager>=0) Require(people[s.manager].post==s.id && people[s.manager].job==Profession.Director,"director");
-                if(s.builder>=0) Require(s.Building && ships[s.builder].goal==s.id,"builder");
+                if(s.builder>=0) Require(s.Project && ships[s.builder].goal==s.id,"builder");
                 if(s.orderLeft>0)
                 {
                     Require(s.Ordered && s.kind==Site.Yard,"yard order");

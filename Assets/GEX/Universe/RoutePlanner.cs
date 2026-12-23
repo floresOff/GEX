@@ -173,7 +173,7 @@ namespace Gex.Universe
         internal Itinerary Plot(World world,Vessel ship,int target,Place point,bool guarded,int excluded)
         {
             var captain=world.people[ship.captain];
-            int speedLimit=ship.Plan.speed*(80+captain.skill/3)/100;
+            int speedLimit=ship.Plan.speed*(80+world.Proficiency(captain,Discipline.Navigation)/3)/100;
             if(guarded)speedLimit=Math.Min(speedLimit,225);
             if(ship.health<50)speedLimit=speedLimit*2/3;
             if(ship.fuel==0)speedLimit=Math.Min(48,speedLimit);
@@ -195,6 +195,7 @@ namespace Gex.Universe
             if(ship.task==Activity.Ferry)concern+=26;
             if(ship.task==Activity.Patrol)concern*=.23f;
             if(captain.carefulUntil>world.tick)concern+=22;
+            if(ship.group>0)concern=world.Attitude(ship,concern);
             float caution=Math.Max(.02f,Math.Min(1.55f,concern*.01f));
             float economy=(ship.Fill<25?3.5f:ship.Fill<45?1.2f:.18f)/ship.Plan.rangePerUnit;
             var best=Search(ship,target,point,caution*caution*.62f,economy,excluded);

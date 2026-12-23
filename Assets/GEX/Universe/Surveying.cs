@@ -60,6 +60,8 @@ namespace Gex.Universe
             if(nextScan>tick)return Say("Сканер готов через "+(nextScan-tick)+" с");
             nextScan=tick+5;
             int n=SurveyVolume(Player,Flagship.sector,Flagship.pos,PulseRange);
+            int signals=ScanTransponders(Flagship.sector,Flagship.pos,PulseRange);
+            if(signals>0)return Say("Новые сигналы · "+signals+"   Участков · "+n,true);
             return Say(n>0?"Открыто участков · "+n:"В радиусе 1,92 км новых участков нет",true);
         }
 
@@ -72,7 +74,7 @@ namespace Gex.Universe
                 if(surveyRack==0)surveyRack++;
                 else if(Room>0)cargo[Survey]++;
                 else return Say("Освободи 1 м³ в трюме");
-                beacons.Remove(old);
+                beacons.Remove(old);ResetVisibility();
                 chartRevision++;
                 return Say("Ресурсный зонд возвращён на борт",true);
             }
@@ -81,7 +83,7 @@ namespace Gex.Universe
             else return Say("Нужен ресурсный зонд · рынок или завод горного оборудования");
             var ship=Flagship;
             var probe=new Beacon {id=nextBeacon++,sector=ship.sector,pos=ship.pos-ship.facing*(ship.Radius+19)-Up*(ship.Radius+7),placed=tick};
-            beacons.Add(probe);
+            beacons.Add(probe);ResetVisibility();
             chartRevision++;
             ledger.deployments++;
             int count=SurveyVolume(Player,ship.sector,ship.pos,ProbeRange);
@@ -97,6 +99,7 @@ namespace Gex.Universe
                 Populate(d);
                 ledger.relocated++;
                 chartRevision++;
+                SampleNewPocket(d);
                 if(Covered(d) && Reveal(d,Player))
                     News("Ресурсный зонд · "+Name[d.good]+" · "+Atlas.Names[d.sector],d.sector,-1,-1,1);
             }
@@ -115,22 +118,20 @@ namespace Gex.Universe
         // Mining orders are issued only after the actual discovery.
         bool Scout(Vessel v,Person pilot,BandType interest)
         {
+            var directive=v.group!=0?Orders(v):null;
             ResourceBand best=null;
             int nearest=int.MaxValue;
             foreach(var band in bands)
             {
-                if(band.kind!=interest)continue;
+                if(band.kind!=interest || directive!=null && directive.mode==Mandate.Survey && !Within(directive,band.sector))continue;
                 int distance=Atlas.Distance(v.sector,band.sector);
-                if(distance>4 || distance*100-24>=nearest)continue;
-                bool unknown=false;
-                foreach(var d in Deposits(band.sector))
-                    if(d.band==band.id && d.reserve>0 && !d.Known(v.owner) && CanMine(v.owner,d.sector,d.good) && (v.restrictGood<0 || d.good==v.restrictGood)){unknown=true;break;}
-                if(!unknown)continue;
-                bool covered=false;
-                foreach(var other in ActiveShips)
-                    if(other.owner==v.owner && other.prospect==band.id && other.task==Activity.Scout){covered=true;break;}
-                if(covered)continue;
-                int rank=distance*100+Risk(v,pilot,band.sector);
+                if(distance>4 && v.owner!=Player || distance*100-85>=nearest)continue;
+                int wanted=directive!=null && directive.good>=0?directive.good:v.restrictGood;
+                if(!Accessible(band,v.owner,wanted))continue;
+                int[] seen=networks[v.owner].surveyed;
+                int last=seen!=null && seen.Length==bands.Count?seen[band.id]:0;
+                if(last>0 && tick-last<Day*2 || ReservedBand(v.owner,band.id))continue;
+                int rank=(last==0?-35:0)+distance*100+Risk(v,pilot,band.sector)+(700-VoyageChance(v,v.sector,band.sector,Activity.Scout))/30;
                 if(v.sector==band.sector)rank-=24;
                 if(rank<nearest){nearest=rank;best=band;}
             }
@@ -143,6 +144,7 @@ namespace Gex.Universe
         void SurveyArrival(Vessel v,Person p)
         {
             int found=SurveyVolume(v.owner,v.sector,v.pos,PulseRange+420);
+            Surveyed(v.owner,v.prospect);
             p.Remember("Разведка · "+Atlas.Names[v.sector]+" · найдено "+found);
             v.dock=-1;
             v.prospect=-1;

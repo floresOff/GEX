@@ -11,8 +11,8 @@ namespace Gex
     // One retained hit map per repaint. Dispatch only on an input frame, never from Layout or Repaint.
     public sealed partial class NavigationUI
     {
-        enum Page { Overview, Sector, Market, Freight, Build, Yards, Fleet, Citizens, Council, Fuel, History }
-        static readonly string[] Tabs={"Обзор","Секторы","Рынок","Контракты","Стройки","Верфи","Флот","Жители","Совет","Заправки","Хроника"};
+        enum Page { Overview, Sector, Market, Freight, Build, Yards, Fleet, Citizens, Council, Fuel, History, Company, Advice }
+        static readonly string[] Tabs={"Обзор","Секторы","Рынок","Контракты","Стройки","Верфи","Флот","Жители","Совет","Заправки","Хроника","Компания","Разведка"};
         readonly Color mint=new Color32(95,235,180,255), bad=new Color32(255,132,107,255),
             paper=new Color32(12,24,39,249), tint=new Color32(19,37,54,252), faint=new Color32(39,60,78,255);
         readonly List<(Rect area,Action run)> clicks=new();
@@ -66,7 +66,7 @@ namespace Gex
             sector=ship.sector; selected=sector; page=Page.Overview;
             person=vessel=jobIndex=pair=0; yard=1; crewShip=crewSite=-1;
             fleetMode=personMode=offers=shipPage=offset=0;
-            ResetChronicle();flightFilter=chartPilot=-1;
+            ResetCompany();ResetChronicle();ResetAdvice();flightFilter=chartPilot=-1;
         }
         void Go(Page next)
         {
@@ -259,6 +259,8 @@ namespace Gex
                 bool hover=Hit(x,80,tab,50,()=>
                 {
                     if(index==(int)Page.Sector) {OpenSector(ship.sector); if(game.InPort)selected=sim.dock; }
+                    else if(index==(int)Page.Advice) OpenAdvice();
+                    else if(index==(int)Page.Company) OpenCompany(companyTab);
                     else if(index==(int)Page.Fuel) OpenFuel();
                     else if(index==(int)Page.Market) Inspect(game.InPort?sim.dock:ship.sector);
                     else { Go((Page)index); if(page==Page.Citizens){personMode=0;crewSite=crewShip=-1;person=Mathf.Max(0,person); scroll[0]=Mathf.Max(0,person-2);} }
@@ -283,6 +285,8 @@ namespace Gex
                 case Page.Council: Council();break;
                 case Page.Fuel: FuelBoard();break;
                 case Page.History: ChroniclePage();break;
+                case Page.Company: CompanyDesk();break;
+                case Page.Advice: Observatory();break;
             }
             bool notice=Time.unscaledTime<game.feedbackUntil && game.feedback.Length>0;
             string status=game.InPort?"В доке   /   "+sim.sites[sim.dock].name:ship.mode==Guidance.Pilot?"Автопилот   /   "+ship.target.Title:"В полёте   /   "+Names[ship.sector];

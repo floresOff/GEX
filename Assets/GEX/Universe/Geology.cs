@@ -109,7 +109,7 @@ namespace Gex.Universe
                 fields.Add(field);
                 Populate(field);
                 // Local authorities have prospected one body in each of their own bands.
-                if(i==0)field.spotted|=1<<Atlas.Rulers[sector];
+                if(i==0)field.spotted|=1<<rulers[sector];
             }
         }
 

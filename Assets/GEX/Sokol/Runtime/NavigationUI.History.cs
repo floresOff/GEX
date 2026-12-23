@@ -14,7 +14,7 @@ namespace Gex
         readonly List<int> records=new();
         static readonly string[] chronicleTabs={"Графики","Войны","События","Итоги"};
         static readonly string[] measures={"Казна","Корабли","Города","Сектора","Цены"};
-        static readonly string[] eventFilters={"Все","Политика","Границы","Экономика"};
+        static readonly string[] eventFilters={"Все","Политика","Границы","Экономика","Налёты и потери","Разведка"};
         static readonly string[] spans={"30 суток","Год","Всё время"};
         void ResetChronicle()
         {
@@ -225,7 +225,7 @@ namespace Gex
             Head(r,181,"Служба флота",317,"С начала");
             PairLine(r,238,317,"Построено судов",l.launches.ToString("N0"),mint);
             PairLine(r,273,317,"Списано", (l.retirements-l.wrecks).ToString("N0"));
-            PairLine(r,308,317,"Потери в боях",l.wrecks.ToString("N0"),l.wrecks>0?amber:dim);
+            PairLine(r,308,317,"Уничтожено",l.wrecks.ToString("N0"),l.wrecks>0?amber:dim);
             PairLine(r,343,317,"Всего в строю",sim.ActiveShips.Count.ToString("N0"));
             Head(r,400,"Ремонтные доки",317);
             PairLine(r,456,317,"Заменено модулей",l.overhauls.ToString("N0"),cyan);
@@ -258,7 +258,7 @@ namespace Gex
             PairLine(r,488,317,"Циклы выпуска",l.batches.ToString("N0"));
             PairLine(r,520,317,"Переезды",l.migrations.ToString("N0"));
             PairLine(r,552,317,"Конвои",l.convoys.ToString("N0"));
-            PairLine(r,584,317,"Потери в боях",l.wrecks.ToString("N0"),l.wrecks>0?amber:dim);
+            PairLine(r,584,317,"Уничтожено",l.wrecks.ToString("N0"),l.wrecks>0?amber:dim);
             PairLine(r,616,317,"Смена границ",l.annexations.ToString("N0"));
             Btn(r,End-59,317,"Кампании   /   "+sim.wars.Count,()=>ReadHistory(1),false,39,amber);
         }
@@ -345,7 +345,7 @@ namespace Gex
             Stat(275,"Боевые вылеты",w.sortiesA,w.sortiesB);
             Stat(314,"Потери кораблей",w.lossesA,w.lossesB);
             Stat(353,"Пик сил",w.peakA,w.peakB);
-            Stat(392,"Затраты, кр.",w.costA,w.costB);
+            Stat(392,"Оценка, кр.",w.costA,w.costB);
             PairLine(r,443,317,"Расход ракет",w.ammunition.ToString("N0"));
             PairLine(r,477,317,"Снабжение",w.supplies.ToString("N0")+" ед.");
             Head(r,529,"Базы снабжения",317);
@@ -362,13 +362,31 @@ namespace Gex
         {
             LandmarkEvent.Alliance=>"Союз",LandmarkEvent.Border=>"Граница",LandmarkEvent.War=>"Война",
             LandmarkEvent.Industry=>"Вложения",LandmarkEvent.Treasury=>"Финансы",LandmarkEvent.Supply=>"Снабжение",
-            LandmarkEvent.Ceasefire=>"Мир",LandmarkEvent.Mandate=>"Выборы",LandmarkEvent.Ultimatum=>"Требование",_=>"Совет"
+            LandmarkEvent.Recon=>"Зонд",LandmarkEvent.Mine=>"Мина",LandmarkEvent.Sweep=>"Патруль",
+            LandmarkEvent.Ambush=>"Перехват",LandmarkEvent.Warning=>"Угроза",LandmarkEvent.Recovery=>"Помощь",
+            LandmarkEvent.Import=>"Поставка",LandmarkEvent.Outage=>"Авария",LandmarkEvent.Raid=>"Налёт",
+            LandmarkEvent.Sinking=>"Потеря",LandmarkEvent.Rebuilt=>"Ремонт",LandmarkEvent.Ceasefire=>"Мир",LandmarkEvent.Mandate=>"Выборы",LandmarkEvent.Ultimatum=>"Требование",_=>"Совет"
         };
+        bool VisibleRecord(StrategicEvent item)
+        {
+            if(game.Observing || item.nation==Atlas.Player)return true;
+            if(item.kind==LandmarkEvent.Recon)
+                return sim.relays.Exists(r=>r.id==item.value && (r.seen&(1<<Atlas.Player))!=0);
+            if(item.kind==LandmarkEvent.Mine)
+                return sim.hazards.Exists(c=>c.id==item.value && c.Known(Atlas.Player));
+            return true;
+        }
+
         bool Matches(LandmarkEvent kind)=>eventFilter switch
         {
             1=>kind==LandmarkEvent.Alliance || kind==LandmarkEvent.Mandate || kind==LandmarkEvent.Ultimatum,
             2=>kind==LandmarkEvent.War || kind==LandmarkEvent.Ceasefire || kind==LandmarkEvent.Border,
-            3=>kind==LandmarkEvent.Industry || kind==LandmarkEvent.Treasury || kind==LandmarkEvent.Supply,
+            3=>kind==LandmarkEvent.Industry || kind==LandmarkEvent.Treasury || kind==LandmarkEvent.Supply ||
+                kind==LandmarkEvent.Import || kind==LandmarkEvent.Recovery,
+            4=>kind==LandmarkEvent.Outage || kind==LandmarkEvent.Raid || kind==LandmarkEvent.Sinking ||
+                kind==LandmarkEvent.Rebuilt || kind==LandmarkEvent.Ambush,
+            5=>kind==LandmarkEvent.Recon || kind==LandmarkEvent.Mine || kind==LandmarkEvent.Warning ||
+                kind==LandmarkEvent.Sweep || kind==LandmarkEvent.Ambush,
             _=>true
         };
         void Decisions(float x,float b,float r)
@@ -379,13 +397,13 @@ namespace Gex
                 int id=i;
                 Btn(39,337+i*51,280,eventFilters[i],()=>{eventFilter=id;scroll[0]=0;selectedEntry=-1;},eventFilter==id,41);
             }
-            Copy(40,586,278,"Журнал хранит 1024 последних решения. Отчёты о войнах доступны за всю партию.",15,5);
+            Copy(40,664,278,"Последние 1024 события. Отчёты о войнах сохраняются за всю игру.",15,5);
             records.Clear();
             for(int i=sim.history.Count-1;i>=0;i--)
-                if(Matches(sim.history[i].kind))records.Add(i);
+                if(Matches(sim.history[i].kind) && VisibleRecord(sim.history[i]))records.Add(i);
             Head(x,181,"События мира",b,records.Count.ToString("N0"));
             if(records.Count==0){Text(x,248,"Для этого фильтра пока нет записей",17,dim);WorldTotals(r);return;}
-            if(selectedEntry<0 || selectedEntry>=sim.history.Count || !Matches(sim.history[selectedEntry].kind))selectedEntry=records[0];
+            if(selectedEntry<0 || selectedEntry>=sim.history.Count || !records.Contains(selectedEntry))selectedEntry=records[0];
             ListArea(0,x,216,b,End-231,87,records.Count,(i,y)=>
             {
                 int index=records[i];var entry=sim.history[index];
@@ -405,7 +423,7 @@ namespace Gex
             Copy(r,325,317,e.title,17,9,white);
             if(e.war>0)Btn(r,End-159,317,"К отчёту о войне",()=>OpenWar(e.war),true);
             else if(e.kind==LandmarkEvent.Mandate)Btn(r,End-159,317,"Профиль делегата",()=>Profile(e.value));
-            if(e.nation>=0)Btn(r,End-109,317,"Совет   /   "+Atlas.States[e.nation],()=>{Go(Page.Council);budgetNation=e.nation;});
+            if((uint)e.nation<Atlas.Nations)Btn(r,End-109,317,"Совет   /   "+Atlas.States[e.nation],()=>{Go(Page.Council);budgetNation=e.nation;});
             if(e.sector>=0)Btn(r,End-59,317,"Сектор   /   "+Atlas.Names[e.sector],()=>OpenSector(e.sector));
         }
     }

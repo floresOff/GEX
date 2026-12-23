@@ -40,7 +40,7 @@ static class HistoryStudy
         long currency=w.TotalMoney();
         int expectedPopulation=w.people.Count,validations=0,days=steps/World.Day;
         Write(new {type="world",seed,steps,days,factions=Atlas.States,nations=Atlas.NationsLong,sectors=Atlas.Names,
-            governments=Atlas.Rulers, goods=Name,baseline=Price,stars=w.sunlight,areas=w.fields.Count,belts=w.bands.Count,
+            governments=w.rulers, w.opening, goods=Name,baseline=Price,stars=w.sunlight,areas=w.fields.Count,belts=w.bands.Count,
             capital=Atlas.Capitals,worldMoney=currency,siteCount=w.sites.Count,assets=w.ships.Count,
             region=w.bands.Select(b=>new {b.sector,kind=b.kind.ToString(),riches=w.Deposits(b.sector).Where(d=>d.band==b.id).Select(d=>new {d.good,d.grade,d.capacity})})});
         void Event(StrategicEvent item)
@@ -73,7 +73,13 @@ static class HistoryStudy
                 relations=w.treaties.Select(t=>t.value),strain=w.treaties.Max(t=>Math.Max(t.strainA,t.strainB)),
                 net=w.nations.Select(n=>n.netDay),income=w.nations.Select(n=>n.netChange),thrift=w.nations.Select(n=>n.thrift),
                 exports=w.nations.Select(n=>n.exports),imports=w.nations.Select(n=>n.imports),
-                infrastructure=w.nations.Select(n=>w.sites.Count(s=>s.owner==n.id && !s.Building)),
+                infrastructure=w.nations.Select(n=>w.sites.Count(s=>s.owner==n.id && !s.Project)),
+                l.spectrometers,l.deactivated,l.newSamples,l.renewals,
+                l.relaysPlaced,l.relaysExpired,l.relaysDiscovered,l.minefields,l.covert,l.detonations,l.swept,l.disarmed,l.mineLosses,
+                l.civilians,l.combatLosses,l.patrolLosses,l.goodsLost,l.cargoLost,l.lostAssets,l.plantLost,l.raids,
+                l.bombardments,l.ruins,l.rebuilt,l.casualties,l.shiftsLost,l.blockedYards,l.borrowedYards,
+                l.reliefLoads,l.reliefMines,capacity=w.sites.Count(s=>!s.Project && s.kind==Site.Yard && !s.paused),
+                roles=Enum.GetValues<Duty>().Select(d=>fleet.Count(v=>v.Plan.duty==d)),
                 l.overhauls,l.repairs,l.dismantled,l.reclaimed,l.delayedService,l.serviceRevenue,l.retirements,
                 overdue=fleet.Count(v=>v.owner!=World.Player && v.WearPercent>115),damaged=fleet.Count(v=>v.health<50),
                 availablePilots=fleet.Count(v=>v.captain>=0),onDuty=w.nations.Select(n=>fleet.Count(v=>v.owner==n.id && v.captain>=0)),
@@ -86,12 +92,26 @@ static class HistoryStudy
                 Console.WriteLine($"D{day} {timer.ElapsedMilliseconds}ms · {w.wars.Count} wars, lost {l.wrecks}, built {l.commissions}, deliveries {l.voyages}, fleet {fleet.Count}, service {cities.Min()}-{cities.Max()}, max tension {w.treaties.Max(t=>Math.Max(t.strainA,t.strainB))}");
             if(day%365==0 || day==days)
             {
-                Write(new {type="annual",day,l,inventory=Enumerable.Range(0,Count).Select(w.Inventory),w.nations,
+                Write(new {type="annual",day,l,inventory=Enumerable.Range(0,Count).Select(w.Inventory),w.nations,w.networks,w.advisers,
+                    lanes=w.channels.Count,installed=w.relays.Count,industrial=w.satellites.Count,dormant=w.hazards.Count(h=>!w.Armed(h)),
                     yards=w.sites.Where(s=>s.kind==Site.Yard).Select(s=>new {s.sector,s.owner,s.orders,s.shortage}),w.clearing});
             }
             log.Flush();
         }
-        bool battle=false, preview=false,land=false,rights=false,workshop=false;
+        bool battle=false, preview=false,land=false,rights=false,workshop=false,damaged=false,restored=false,freighter=false,firstRaid=false;
+        bool watch=false,warning=false,burst=false,guided=false,measured=false;
+        var samples=new int[4];
+        bool example=false;
+        w.observed=(f,hit)=>
+        {
+            if(f.observer==f.actor || f.watches<24 || f.observer==World.Player)return;
+            int k=(f.predicted>=500?2:0)+(hit?1:0);
+            if(f.watches>35 && f.predicted>=700 && !hit)example=true;
+            if(samples[k]>w.tick)return;
+            Write(new {type="prediction",w.tick,date=World.Calendar(w.tick),from=w.tick-World.Window,f.observer,f.actor,
+                origin=f.from,sector=f.to,f.watches,f.predicted,f.raw,f.baseRate,f.recentRate,f.worth,f.recorded,hit});
+            samples[k]=w.tick+World.Day*15;
+        };
         int resumes=0, compareAt=0;
         World fork=null;
         void Checkpoint(string label,bool checkReplay)
@@ -134,9 +154,22 @@ static class HistoryStudy
             if(!land && w.ledger.annexations>0){land=true;Checkpoint("border",false);}
             if(!rights && w.ledger.licensedOre>0){rights=true;Checkpoint("rights",false);}
             if(!workshop && w.ledger.dismantled>0){workshop=true;Checkpoint("workshop",false);}
+            if(!damaged && w.ledger.ruins>0){damaged=true;Checkpoint("ruins",true);}
+            if(!restored && w.ledger.rebuilt>0){restored=true;Checkpoint("rebuilt",false);}
+            if(!firstRaid && w.ledger.bombardments>0){firstRaid=true;Checkpoint("raid",false);}
+            if(!freighter && w.ledger.goodsLost>0){freighter=true;Checkpoint("cargo",false);}
+            if(!watch && w.tick>=World.Day*3 && w.tick%World.Window==0 &&
+                w.channels.Any(f=>f.observer!=f.actor && f.coverage>w.tick && f.predicted>=500 && f.watches>=24))
+            {watch=true;Checkpoint("signals",true);}
+            if(!measured && example){measured=true;Checkpoint("miss",false);}
+            if(!warning && w.ledger.covert>0){warning=true;Checkpoint("warning",false);}
+            if(!burst && w.ledger.detonations>0){burst=true;Checkpoint("intercept",true);}
+            if(!guided && w.tick%30==0 && w.raiders.Any(r=>r.observed && r.firstShot>0))
+            {guided=true;Checkpoint("ambush",true);}
             if(w.tick%World.Day==0)Observe();
             if(w.tick%World.Year==0 || w.tick==steps)Checkpoint("report",false);
         }
+        foreach(var r in w.raiders)Write(new {type="raid",r,from=World.Calendar(r.begin),to=r.end==0?"":World.Calendar(r.end)});
         foreach(var war in w.wars)
             Write(new {type="war",war,claim=war.claim.ToString(),result=war.result.ToString(),title=war.Name,
                 from=World.Calendar(war.start),to=war.Active?"":World.Calendar(war.end)});

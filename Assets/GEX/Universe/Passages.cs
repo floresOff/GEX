@@ -28,7 +28,7 @@ namespace Gex.Universe
         public bool LookingForPassage(Person p) => p.job==Profession.Local && p.preferred>=0 &&
             p.ship<0 && p.station>=0 && p.reservation==0;
 
-        public int PassageFare(Person p) => Math.Min(p.wealth,65+25*Atlas.Distance(
+        public int PassageFare(Person p) => p.employee>0?Staff(p.id).fare:Math.Min(p.wealth,65+25*Atlas.Distance(
             sites[p.home].sector,sites[p.preferred].sector));
 
         public int RelocationGrant(Person p)

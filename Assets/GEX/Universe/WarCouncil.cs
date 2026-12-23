@@ -64,12 +64,12 @@ namespace Gex.Universe
                 foreach(var seam in Deposits(s))
                 {
                     int g=seam.good;
-                    if(seam.Free<120 || CanMine(a,s,g))continue;
+                    if(!seam.Known(a) || seam.Free<120 || CanMine(a,s,g))continue;
                     int shortage=cabinet.pressure[g];
                     if(shortage<15)continue;
                     bool local=false;
                     foreach(var d in fields)
-                        if(d.good==g && rulers[d.sector]==a && d.Free>=300){local=true;break;}
+                        if(d.good==g && d.Known(a) && rulers[d.sector]==a && d.Free>=300){local=true;break;}
                     int value=28+seam.grade*3+Math.Min(49,shortage)+(local?0:12)+friction+Math.Min(6,seam.Free/500);
                     if(value>best.score)best=new Motion(Claim.Mining,s,value,shortage,g);
                 }
@@ -94,25 +94,39 @@ namespace Gex.Universe
             var cabinet=nations[a];
             var m=Evaluate(cabinet,nations[b],pair);
             int before=pressure;
-            pressure=m.score<76?Math.Max(0,pressure-4):Math.Min(120,pressure+Math.Min(13,2+(m.score-72)/4));
-            if(m.score<76)return pressure;
+            bool varied=opening.Variable && opening.consent!=null;
+            int threshold=varied?opening.consent[a]:100;
+            int evidence=varied?Clamp(75+(cabinet.caution-cabinet.resolve)/6+cabinet.fatigue/6,66,93):76;
+            int urgency=varied?Clamp(10+(cabinet.resolve-cabinet.caution)/8+pair.incidents/4,6,19):13;
+            pressure=m.score<evidence?Math.Max(0,pressure-(varied?3+cabinet.caution/19:4)):
+                Math.Min(120,pressure+Math.Min(urgency,2+(m.score-evidence+4)/4));
+            if(m.score<evidence)return pressure;
             if(before<65 && pressure>=65 && tick>=pair.claimsAt)
             {
                 pair.claimsAt=tick+Day*15;
                 Note(LandmarkEvent.Ultimatum,a,b,m.sector,Atlas.States[a]+" · требование к "+Atlas.States[b]+
                     " · сектор «"+Atlas.Names[m.sector]+"». "+Cause(a,b,m));
             }
-            if(pressure<100)return pressure;
-            int yes=0;
+            if(pressure<threshold)return pressure;
+            int yes=0,previous=0;
+            int chance=MotionProspect(a,b,m.sector,m.claim);
             for(int i=0;i<3;i++)
             {
                 var member=people[delegation[3*a+i]];
                 int support=member.courage/3+member.ambition/4-member.empathy/4+m.score/2+pressure/5-
                     cabinet.fatigue/2-Math.Max(0,75-cabinet.service);
-                bool accept=support>=72;
+                if(support>=72)previous++;
+                // The simulated council reads a two-day balance forecast. Supply
+                // and the vote remain binding even for high model confidence.
+                int opinion=Clamp((chance-450)*(55+member.skill)/6100,-8,8);
+                bool accept=support+opinion>=72;
                 if(accept)yes++;
                 member.Remember((accept?"Поддержал":"Отклонил")+" операцию · "+Atlas.Names[m.sector]);
             }
+            var view=Adviser(a,Forecast.Policy);
+            view.lastDecision=tick;
+            view.advice=Atlas.Names[m.sector]+" · продвижение "+chance/10+"% · за "+yes+" из 3";
+            if((previous>=2)!=(yes>=2))view.changes++;
             if(yes<2)
             {
                 pair.value=Clamp(pair.value+8,-90,90);
@@ -121,6 +135,7 @@ namespace Gex.Universe
                 return 25;
             }
             StartWar(pair,a,b,m,yes);
+            wars[pair.war-1].initialProspect=chance;wars[pair.war-1].priorYes=previous;
             return 0;
         }
 
@@ -138,6 +153,7 @@ namespace Gex.Universe
                     state.attacks[s]=state.attacks[s]*9/10;
                 }
             }
+            if(opening.Variable && opening.pace!=null)return;
             int first=tick/Day%treaties.Count;
             for(int i=0;i<treaties.Count;i++)
             {
@@ -153,6 +169,42 @@ namespace Gex.Universe
                     pair.strainA=Debate(pair,pair.a,pair.b,pair.strainA);
                 }
             }
+        }
+
+        // Each capital meets at its own cadence. At a meeting the strongest
+        // viable motion is heard first. The rest can still be heard if it fails.
+        void Sessions()
+        {
+            if(!opening.Variable || opening.pace==null)return;
+            foreach(var n in nations)
+            {
+                int a=n.id;
+                if(n.nextSession==0)n.nextSession=tick+170+Roll(opening.pace[a]);
+                if(tick<n.nextSession)continue;
+                n.sessions++;
+                n.nextSession=tick+Math.Max(225,opening.pace[a]+(n.caution-n.resolve)*2-
+                    Math.Min(110,n.security/3)+n.fatigue*2);
+                if(n.campaign>0)continue;
+                Treaty first=null;
+                int best=0;
+                foreach(var t in treaties)
+                {
+                    if(t.a!=a && t.b!=a)continue;
+                    var m=Evaluate(n,nations[t.a==a?t.b:t.a],t);
+                    int rank=m.score+(t.a==a?t.strainA:t.strainB);
+                    if(rank<=best)continue;
+                    first=t;best=rank;
+                }
+                if(first!=null)Hear(first,a);
+                foreach(var t in treaties)
+                    if(t!=first && (t.a==a || t.b==a))Hear(t,a);
+            }
+        }
+
+        void Hear(Treaty t,int a)
+        {
+            if(t.a==a)t.strainA=Debate(t,a,t.b,t.strainA);
+            else t.strainB=Debate(t,a,t.a,t.strainB);
         }
 
         int StagingCity(int side,int target)
@@ -185,14 +237,18 @@ namespace Gex.Universe
                 staging.target[Metal]=Math.Max(36,staging.target[Metal]);
             }
             danger[w.sector]=Math.Max(62,danger[w.sector]);
+            WarOutlook(w,false);
             Note(LandmarkEvent.War,a,b,w.sector,w.Sides+" · "+w.Name+" · "+Atlas.Names[w.sector]+". "+w.motive,w.id);
         }
 
         void EndWar(War w,Settlement outcome,string cause)
         {
+            RecallRaids(w);
+            StandDownCordon(w);
             int a=w.attacker,b=w.defender,s=w.sector;
             var pair=Pair(a,b);
             w.end=tick;w.result=outcome;
+            WarOutlook(w,true);
             pair.war=0;pair.truce=tick+Day*(62+Roll(58));pair.value=-12;
             pair.conflict=pair.dispute=pair.incidents=pair.talks=pair.strainA=pair.strainB=0;
             pair.claimsAt=pair.truce;
@@ -203,7 +259,7 @@ namespace Gex.Universe
                 nations[a].won++;nations[b].lost++;
                 if(w.claim==Claim.Territory || w.claim==Claim.Liberation)
                 {
-                    rulers[s]=a;protectedUntil[s]=0;
+                    rulers[s]=a;protectedUntil[s]=0;ResetVisibility();
                     foreach(var state in nations)state.attacks[s]=0;
                     nations[a].sectors++;nations[b].sectors--;
                     ledger.annexations++;

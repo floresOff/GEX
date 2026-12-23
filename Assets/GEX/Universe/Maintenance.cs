@@ -36,13 +36,13 @@ namespace Gex.Universe
             if(active<=1 || active*4<wanted[role]*3)return false;
             if(supply[role]>wanted[role])return true;
             foreach(var site in sites)
-                if(site.owner==v.owner && site.kind==Site.Yard && !site.paused && !site.Building &&
+                if(site.owner==v.owner && site.kind==Site.Yard && !site.paused && !site.Project &&
                     (site.Ordered && site.orderOwner==v.owner && Plans.For(site.order).duty==v.Plan.duty ||
                     !site.Ordered && Missing(site,v.Plan.parts)<0))return true;
             return false;
         }
 
-        static bool Workshop(Station s)=>!s.paused && !s.Building && (s.kind==Site.Port || s.kind==Site.Yard);
+        static bool Workshop(Station s)=>!s.paused && !s.Project && (s.kind==Site.Port || s.kind==Site.Yard);
         int Salvage(Vessel v,Station s,int g,int worn)=>
             Math.Min(Demand(s,g),Math.Max(0,v.fittings[g]-(g==worn?1:0)));
 
@@ -54,13 +54,13 @@ namespace Gex.Universe
             structure=s.kind==Site.Yard?Frame:Metal;
             quantity=v.health<95?(structure==Frame?1:2):0;
             cells=part<0?1:2;
-            if(s.paused || s.Building || s.owner==Player && v.owner!=Player ||
+            if(s.paused || s.Project || !CanPurchase(s,v) || s.owner==Player && v.owner!=Player ||
                 !Allowed(s.owner,v.owner,Metal) || s.Free(Cell)<cells || s.Free(structure)<quantity)return -1;
             if(part>=0 && (!Workshop(s) || s.Free(part)<=0 || v.fittings[part]<=0))return -1;
             if(part<0 && quantity==0)return -1;
             int bill=Lot(s,Cell,cells,true,v.owner)+Lot(s,structure,quantity,true,v.owner)
                 +(part<0?0:Lot(s,part,1,true,v.owner));
-            return Available(v.owner)>=bill?bill:-1;
+            return FlightCredit(v)>=bill?bill:-1;
         }
 
         bool ScheduleService(Vessel v,Person p)
@@ -167,6 +167,7 @@ namespace Gex.Universe
                 p.Remember("Нет комплекта для ремонта · "+s.name);
                 return;
             }
+            PayFromOffice(v,bill);
             Transfer(v.owner,s.owner,bill);
             s.balance+=bill;s.turnover+=bill;v.profit-=bill;ledger.serviceRevenue+=bill;
             ServiceLine(v,s,Cell,cells);

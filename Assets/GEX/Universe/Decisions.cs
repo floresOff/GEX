@@ -37,6 +37,7 @@ namespace Gex.Universe
             if(!v.Active)return "Корабль выведен из состава флота.";
             if(v.id==personalShip)return "Курс задаёт пилот.";
             if(v.captain<0)return "В ожидании капитана.";
+            if(v.owner==Player && v.task==Activity.Idle && !string.IsNullOrEmpty(v.rationale))return v.rationale;
             if(v.task==Activity.Decommission)return "Ресурс корпуса исчерпан. Действующих судов этой роли достаточно. Пригодные модули пополнят склад.";
             if(v.task==Activity.Service)
             {
@@ -51,6 +52,7 @@ namespace Gex.Universe
                     (guard.owner!=v.owner?" по союзному договору.":".")+
                     " Патруль снижает риск нападения. От магнитной бури он не защищает.";
             }
+            if(v.raid>0)return OperationName(v);
             if(v.campaign>0)
             {
                 var w=wars[v.campaign-1];

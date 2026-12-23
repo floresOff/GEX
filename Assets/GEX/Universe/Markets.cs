@@ -50,7 +50,7 @@ namespace Gex.Universe
 
         public int Supply(Station s,int g)
         {
-            if(s.Building || s.paused) return 0;
+            if(s.Project || s.paused) return 0;
             int free=s.Free(g);
             if(s.kind==Site.Port || s.kind==Site.Depot) return Math.Max(0,free-s.target[g]/8);
             if(s.kind==Site.City && g==Missile && !Mobilized(s))return free;
@@ -60,6 +60,12 @@ namespace Gex.Universe
 
         public int Demand(Station s,int g)
         {
+            if(s.Ruin)
+            {
+                if(!s.rebuilding || s.paused)return 0;
+                foreach(var p in s.Plan.build)if(p.good==g)return Math.Max(0,p.count-s.Free(g)-s.incoming[g]);
+                return 0;
+            }
             if(s.paused || (!s.Building && Produces(s,g))) return 0;
             if(!s.Building && s.kind==Site.City && g==Missile && !Mobilized(s))return 0;
             return s.Need(g);
@@ -84,7 +90,7 @@ namespace Gex.Universe
             int spread=s.kind==Site.Port ? 8 : 4;
             int risk=danger[s.sector]/8;
             int value=145-stock*68/100+risk;
-            if (s.Building) value+=25;
+            if (s.Project) value+=25;
             else if (s.kind==Site.City) value+=(100-s.condition)/4;
             else if (s.kind==Site.Yard && s.Ordered) value+=12;
             if(s.owner!=Player && !s.Building && !Vital(g) && nations[s.owner]!=null)
@@ -136,7 +142,7 @@ namespace Gex.Universe
                 return Math.Min(cargo[g],(c?.remaining??0)+MarketDemand(s,g));
             }
             if(!Allowed(Player,s.owner,g))return 0;
-            int max=Math.Min(Room/Size[g],s.owner==Player && !s.Building ? s.Free(g) : Supply(s,g));
+            int max=Math.Min(Room/Size[g],s.owner==Player && !s.Project ? s.Free(g) : Supply(s,g));
             return Affordable(s,g,max,true,Player,Available(Player));
         }
 

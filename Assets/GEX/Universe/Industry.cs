@@ -81,7 +81,7 @@ namespace Gex.Universe
             packs=Electric?(size=="S"?1:2):0;
             tank=Electric?(size=="S"?34:48):size switch { "S"=>48, "M"=>76, "L"=>118, _=>176 };
             rangePerUnit=Electric?(size=="S"?3000:2650):size switch { "S"=>2100, "M"=>1650, "L"=>1200, _=>940 };
-            seconds=12+frames*3;
+            seconds=30+frames*7;
             var partsList=new List<Amount> { new Amount(Goods.Frame, frames), new Amount(Goods.Logic, 1+frames/4),
                 new Amount(Goods.Cell, 5+frames*2+(Electric?tank/2:0)), new Amount(Goods.Engine, engines), new Amount(Goods.Shield, shields) };
             partsList.AddRange(tools);
