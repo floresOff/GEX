@@ -16,6 +16,7 @@ public class SokolFlightTests
         var cam=Camera.main;
         Assert.IsNotNull(cam);
         var demo=cam.GetComponent("SokolDemo");
+        demo.GetType().GetMethod("OpenTestFlight").Invoke(demo,null);
         Assert.IsNotNull(demo);
         var type=demo.GetType();
         object Call(string method,params object[] args) => type.GetMethod(method).Invoke(demo,args);
@@ -64,6 +65,7 @@ public class SokolFlightTests
         yield return SceneManager.LoadSceneAsync("Assets/GEX/Sokol/SokolFlight.unity");
         yield return null;
         var controller=Camera.main.GetComponent("SokolDemo");
+        controller.GetType().GetMethod("OpenTestFlight").Invoke(controller,null);
         var type=controller.GetType();
         var sim=(Gex.FlightModel)type.GetField("flight").GetValue(controller);
         void Call(string name,params object[] args)=>type.GetMethod(name).Invoke(controller,args);
@@ -93,8 +95,11 @@ public class SokolFlightTests
         Call("ResetFlight");
         sim=(Gex.FlightModel)type.GetField("flight").GetValue(controller);
         sim.Join();
-        for(int i=0;i<35 && sim.transits<4;i++)Call("Fly",1f,0f,Vector3.zero);
-        Assert.AreEqual(15,sim.visited);
+        int mask=0;
+        foreach(int s in Gex.Universe.Atlas.Ring)mask|=1<<s;
+        int stops=Gex.Universe.Atlas.Ring.Length;
+        for(int i=0;i<stops*10 && sim.transits<stops;i++)Call("Fly",1f,0f,Vector3.zero);
+        Assert.AreEqual(mask,sim.visited);
         Assert.AreEqual(0,sim.sector);
         yield return null;
         LogAssert.NoUnexpectedReceived();
@@ -107,6 +112,7 @@ public class SokolFlightTests
         yield return SceneManager.LoadSceneAsync("Assets/GEX/Sokol/SokolFlight.unity");
         yield return null;
         var controller=Camera.main.GetComponent("SokolDemo");
+        controller.GetType().GetMethod("OpenTestFlight").Invoke(controller,null);
         var type=controller.GetType();
         bool Flag(string name)=>(bool)type.GetField(name).GetValue(controller);
         // Batch mode has no focused Game view. Deliver one deterministic input update per frame.
@@ -195,6 +201,33 @@ public class SokolFlightTests
             var model=(Gex.FlightModel)type.GetField("flight").GetValue(controller);
             Assert.AreNotEqual(Gex.Guidance.Manual,model.mode);
             Release();yield return null;
+            bool ConsoleOpen()=>(bool)type.GetProperty("deskOpen").GetValue(controller);
+            // Both edges may arrive before the next game update.
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.B));
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+            InputSystem.Update();yield return null;
+            Assert.IsTrue(ConsoleOpen(),"short B press");
+            KeyDown(Key.Space);yield return null;
+            Assert.AreEqual(0,(int)type.GetField("rate").GetValue(controller));
+            Release();yield return null;
+            var world=(Gex.Universe.World)type.GetField("world").GetValue(controller);
+            int tick=world.tick;
+            string temp=System.IO.Path.Combine(Application.temporaryCachePath,"GexTests",System.Guid.NewGuid().ToString("N"));
+            type.GetField("testDirectory").SetValue(controller,temp);
+            KeyDown(Key.F5);yield return null;
+            Assert.AreEqual(tick,world.tick);
+            string save=System.IO.Path.Combine(temp,"belts.save");
+            Assert.IsTrue(System.IO.File.Exists(save));
+            Release();yield return null;
+            world.Advance(10);
+            KeyDown(Key.F9);yield return null;
+            var loaded=(Gex.Universe.World)type.GetField("world").GetValue(controller);
+            Assert.AreNotSame(world,loaded);
+            Assert.AreEqual(tick,loaded.tick);
+            Assert.IsFalse(ConsoleOpen());
+            Release();yield return null;
+            System.IO.File.Delete(save);
+            System.IO.Directory.Delete(temp);
         }
         finally
         {

@@ -31,3 +31,8 @@
 /Assets/Addressables_Temp*
 /TestResults*.xml
 crashlytics-build.properties
+!Tools/SimCheck/SimCheck.csproj
+/Tools/**/obj/
+/Tools/**/bin/
+/Tools/**/__pycache__/
+*.pyc

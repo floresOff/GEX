@@ -177,7 +177,7 @@ public static class SokolBuilder
         AssetDatabase.SaveAssets();
         Verify();
         var packagePath = Path.GetFullPath(Application.dataPath + "/../../GEX-Sokol.unitypackage");
-        Package.Export(new ExportPackageParameters(new[] { "Assets/GEX/Sokol" }, packagePath,
+        Package.Export(new ExportPackageParameters(new[] { "Assets/GEX/Sokol", "Assets/GEX/Universe" }, packagePath,
             CloudProjectSettings.organizationKey, ExportPackageOptions.Recurse));
         Debug.Log("SOKOL PACKAGE OK");
     }

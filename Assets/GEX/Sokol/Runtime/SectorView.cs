@@ -1,19 +1,20 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Gex.Universe;
 using static Gex.SectorNetwork;
 
 namespace Gex
 {
     // Bake static kits by material once, keep only the current sector visible.
-    public sealed class SectorView : MonoBehaviour
+    public sealed partial class SectorView : MonoBehaviour
     {
         readonly Dictionary<PrimitiveType,Mesh> shapes=new();
         readonly Dictionary<Material,List<CombineInstance>> batches=new();
         readonly List<Object> owned=new();
         readonly GameObject[] regions=new GameObject[Size];
-        readonly Transform[] traffic=new Transform[8];
-        Material steel,white,orange,lit,glass,rock,skyMat,route,signal;
+        SokolDemo game;
+        Material steel,white,orange,lit,glass,rock,skyMat,route,counterflow,signal;
         Transform sky;
         int active=-1;
         Material Paint(Material source,Color color)
@@ -25,6 +26,7 @@ namespace Gex
         }
         public void Setup(SokolDemo game)
         {
+            this.game=game;
             var baseMat=game.ship.glazing.transform.parent.Find("Armor").GetComponent<Renderer>().sharedMaterials[1];
             steel=Paint(baseMat,new Color32(47,64,86,255));
             white=Paint(baseMat,new Color32(204,207,207,255));
@@ -33,6 +35,7 @@ namespace Gex
             rock=Paint(baseMat,new Color32(116,109,108,255));
             lit=Paint(game.starlight,new Color(1.7f,1.36f,.81f));
             route=Paint(game.starlight,new Color(.15f,.89f,1.3f));
+            counterflow=Paint(game.starlight,new Color(.22f,1.2f,.63f));
             var dome=GameObject.CreatePrimitive(PrimitiveType.Sphere);
             Destroy(dome.GetComponent<Collider>());
             sky=dome.transform;
@@ -42,16 +45,9 @@ namespace Gex
             skyMat=new Material(Resources.Load<Shader>("DeepSpace"));
             owned.Add(skyMat);
             dome.GetComponent<Renderer>().sharedMaterial=skyMat;
-            for(int i=0;i<traffic.Length;i++)
-            {
-                var craft=GameObject.CreatePrimitive(PrimitiveType.Cube);
-                Destroy(craft.GetComponent<Collider>());
-                craft.GetComponent<Renderer>().sharedMaterial=i%2==0?lit:route;
-                traffic[i]=craft.transform;
-                traffic[i].SetParent(transform,false);
-                traffic[i].localScale=new Vector3(1.7f,1.7f,12);
-            }
-            Show(0);
+            Palette(baseMat);
+            CacheSuns();
+            Show(game.flight.sector);
         }
         Mesh Shape(PrimitiveType type)
         {
@@ -66,7 +62,7 @@ namespace Gex
         {
             if(rot.Equals(default(Quaternion)))rot=Quaternion.identity;
             if(!batches.TryGetValue(mat,out var list)) batches.Add(mat,list=new());
-            list.Add(new CombineInstance { mesh=Shape(type),transform=Matrix4x4.TRS(pos,rot,scale) });
+            list.Add(new CombineInstance { mesh=type==PrimitiveType.Cube && (mat==pitch || mat==rock || mat==frost || mat==quartz) ? mineral : Shape(type),transform=Matrix4x4.TRS(pos,rot,scale) });
         }
         void Rod(Material mat,Vector3 a,Vector3 b,float w)
         {
@@ -126,7 +122,7 @@ namespace Gex
             root.transform.SetParent(transform,false);
             signal=Paint(route,Colors[s]*1.3f);
             Station(s);
-            foreach(int to in new[]{Next(s),Prev(s)})
+            foreach(int to in Atlas.Links[s])
             {
                 var gate=Gate(s,to);
                 var face=Quaternion.LookRotation(gate);
@@ -140,45 +136,33 @@ namespace Gex
                     Part(route,gate+q*Vector3.up*152,new Vector3(5,5,61),q);
                 }
             }
-            for(int j=1;j<80;j++)
+            if(Atlas.OnRing(s))
+            for(int direction=-1;direction<=1;direction+=2)
+            for(int j=1;j<100;j++)
             {
-                float t=j/80f;
-                var pos=Lane(s,t);
-                var f=Quaternion.LookRotation(Tangent(s,t));
-                if(j%5==0) Ring(pos,f,46,2,steel,route,18);
-                foreach(int sign in new[]{-1,1})
+                float t=j/100f;
+                var pos=Rail(s,t,direction);
+                var f=Quaternion.LookRotation(GreatRing.Heading(s,t,direction).Vector());
+                var lamp=direction>0?route:counterflow;
+                if(j%8==0)Ring(pos,f,34,1.85f,steel,lamp,20);
+                float span=Mathf.Min(28,(Rail(s,t+.01f,direction)-pos).magnitude*.84f);
+                for(int sign=-1;sign<=1;sign+=2)
                 {
-                    var p=pos+f*new Vector3(36*sign,-21,0);
-                    Part(route,p,new Vector3(.65f,.7f,21),f);
-                    Part(steel,p+Vector3.down*1.2f,new Vector3(2,1.5f,28),f);
+                    var p=pos+f*new Vector3(26*sign,-18,0);
+                    Part(lamp,p,new Vector3(.88f,.72f,span),f);
+                    Part(steel,p+Vector3.down*1.1f,new Vector3(2,1.52f,span+1),f);
+                    if(j%3==0)
+                        Rod(lamp,pos+f*new Vector3(sign*9,-21,-6),pos+f*new Vector3(0,-21,6),1.2f);
                 }
             }
             var rng=new System.Random(137*s+83);
             float Range(float a,float b)=>Mathf.Lerp(a,b,(float)rng.NextDouble());
-            for(int i=0;i<110;i++)
-            {
-                var p=Belt[s]+new Vector3(Range(-720,720),Range(-245,245),Range(-670,670));
-                float a=Range(7,51);
-                if((Lane(s,Nearest(s,p))-p).magnitude<160)continue;
-                for(int j=0;j<3;j++)
-                    Part(rock,p+Vector3.up*j*a*.2f,new Vector3(a*1.4f,a*.82f,a),Quaternion.Euler(Range(0,180),Range(0,180),Range(0,180)));
-            }
             for(int i=0;i<630;i++)
             {
                 var pos=new Vector3(Range(-1650,1650),Range(-555,555),Range(-1650,1650));
                 Part(i%5==0?lit:rock,pos,Vector3.one*Range(.6f,3.8f));
             }
-            foreach(var pair in batches)
-            {
-                Mesh mesh=new Mesh {name=Names[s], indexFormat=IndexFormat.UInt32};
-                mesh.CombineMeshes(pair.Value.ToArray(),true,true);
-                mesh.RecalculateBounds(); owned.Add(mesh);
-                var obj=new GameObject("Structure");
-                obj.transform.SetParent(root.transform,false);
-                obj.AddComponent<MeshFilter>().sharedMesh=mesh;
-                obj.AddComponent<MeshRenderer>().sharedMaterial=pair.Key;
-            }
-            batches.Clear();
+            Bake(root);
         }
         public void Show(int s)
         {
@@ -186,17 +170,17 @@ namespace Gex
             if(active>=0) regions[active].SetActive(false);
             if(!regions[s])Build(s);
             active=s; regions[s].SetActive(true);
+            seenTick=-1;
             skyMat.SetColor("_Tint",Colors[s]);skyMat.SetFloat("_Index",s);
+            UpdateSun();
+            RefreshTerrain();
         }
         public void Follow(Vector3 eye,float clock)
         {
             sky.position=eye;
-            for(int i=0;i<traffic.Length;i++)
-            {
-                float t=Mathf.Repeat(clock*.064f+i*.133f,1);
-                var q=Quaternion.LookRotation(Tangent(active,t));
-                traffic[i].SetPositionAndRotation(Lane(active,t)+q*new Vector3(i%2==0?23:-23,12,0),q);
-            }
+            UpdateSun();
+            RefreshTerrain();
+            Synchronize();
         }
         void OnDestroy(){foreach(var o in owned)if(o)Destroy(o);}
     }
