@@ -15,6 +15,30 @@ public class LivingWorldTests
     const string Scene="Assets/GEX/Sokol/SokolFlight.unity";
 
     [Test]
+    public void EveryHullHasItsOwnThrustAndDockingProfile()
+    {
+        var world=World.Found();
+        float speedAfterOneSecond=0;
+        foreach(Hull hull in Enum.GetValues(typeof(Hull)))
+        {
+            var f=new FlightModel {world=world};
+            var plan=Plans.For(hull);
+            f.SetAirframe(plan);
+            Assert.AreEqual(hull==Hull.Fighter?205:plan.speed,f.CruiseLimit(f.engineSlots),.1f,plan.name);
+            for(int i=0;i<50;i++)f.Advance(.02f,1,Vector3.zero,Vector2.zero,false,false,f.engineSlots);
+            if(hull==Hull.Fighter)speedAfterOneSecond=f.velocity.magnitude;
+            if(plan.size=="L" || plan.size=="XL")Assert.Less(f.velocity.magnitude,speedAfterOneSecond*.5f,plan.name);
+            var shop=world.sites[5];
+            f.Navigate(Destination.For(shop));
+            for(int i=0;i<9500 && f.mode==Guidance.Pilot;i++)f.Advance(.02f,0,Vector3.zero,Vector2.zero,false,false,f.engineSlots);
+            Assert.AreEqual(shop.sector,f.sector,plan.name);
+            Assert.AreEqual(Guidance.Manual,f.mode,plan.name);
+            Assert.Less((f.position-shop.pos.Vector()).magnitude,330f,plan.name);
+            Assert.Less(f.velocity.magnitude,1f,plan.name);
+        }
+    }
+
+    [Test]
     public void TravelToEveryOrbitalDistrictAndResource()
     {
         var world=World.Found();
@@ -147,6 +171,19 @@ public class LivingWorldTests
         Land(5);
         Call("ChangeShip",liner.id);
         Assert.AreEqual(liner.id,w.personalShip);
+        yield return null;
+        GameObject player=GameObject.Find(liner.CallSign+" · "+liner.Plan.name);
+        Assert.IsNotNull(player);
+        var meshes=player.GetComponentsInChildren<MeshFilter>();
+        Assert.Greater(meshes.Length,3);
+        Assert.IsTrue(meshes.All(m=>m.sharedMesh.vertexCount>0));
+        Assert.Greater(meshes.Sum(m=>m.sharedMesh.vertexCount),1000);
+        Call("Fit",Goods.Engine,false);
+        yield return null;
+        var refit=GameObject.Find(liner.CallSign+" · "+liner.Plan.name);
+        Assert.IsNotNull(refit);
+        Assert.AreNotSame(player,refit);
+        Call("Fit",Goods.Engine,true);
         Land(start);
         Assert.AreEqual(liner.id,guest.ship);
         Assert.AreEqual(guest.id,liner.passenger);

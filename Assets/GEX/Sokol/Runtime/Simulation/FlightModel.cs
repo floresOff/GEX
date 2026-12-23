@@ -11,6 +11,18 @@ namespace Gex
         public readonly MouseHelm helm=new();
         [System.NonSerialized] public Universe.World world;
         [System.NonSerialized] public float cruise=205, agility=1;
+        [System.NonSerialized] public int engineSlots=2;
+        public float CruiseLimit(int engines)=>cruise*engines*.5f;
+        public float ThrustRatio(int engines)=>agility*engines/Mathf.Max(1,engineSlots);
+        public void SetAirframe(Universe.ShipPlan plan)
+        {
+            engineSlots=1;
+            foreach(var part in plan.parts)if(part.good==Universe.Goods.Engine)engineSlots=part.count;
+            bool medium=plan.size=="M";
+            bool fighter=plan==Universe.Plans.For(Universe.Hull.Fighter);
+            cruise=fighter?205:plan.speed*2f/engineSlots;
+            agility=fighter?1:medium?.63f:plan.size=="S"?.86f:plan.size=="L"?.41f:.28f;
+        }
         public int sector, visited=1, transits;
         public Vector3 position, velocity, angular;
         public Quaternion attitude=Quaternion.identity;
@@ -87,7 +99,7 @@ namespace Gex
             velocity=Tangent(sector,lane).normalized*850;
             Face(velocity,dt,185);
         }
-        void Guide(float dt)
+        void Guide(float dt,int engines)
         {
             var delta=Waypoint-position;
             float distance=delta.magnitude;
@@ -131,10 +143,12 @@ namespace Gex
                 foreach(var s in world.LocalStations(sector))
                     if(s.id>=Size)Bypass(s.pos.Vector(),150);
             direction=(direction+correction).normalized;
-            Face(direction,dt,105);
-            float desired=Mathf.Min(335,Mathf.Sqrt(2*70*Mathf.Max(distance-standOff,0)));
-            if(gate) desired=Mathf.Max(120,desired);
-            velocity=Vector3.MoveTowards(velocity,direction*desired,135*dt);
+            float thrust=ThrustRatio(engines);
+            float travel=CruiseLimit(engines)*(agility>=.999f?335f/205:1);
+            Face(direction,dt,105*Mathf.Sqrt(agility));
+            float desired=Mathf.Min(travel,Mathf.Sqrt(2*70*thrust*Mathf.Max(distance-standOff,0)));
+            if(gate)desired=Mathf.Max(Mathf.Min(120,travel),desired);
+            velocity=Vector3.MoveTowards(velocity,direction*desired,135*thrust*dt);
             position+=velocity*dt;
         }
 
@@ -161,7 +175,7 @@ namespace Gex
             int startSector=sector;
             if(mode!=Guidance.Manual)
             {
-                Guide(dt);
+                Guide(dt,engines);
                 if(startSector!=sector || mode==Guidance.Highway)return;
             }
             else
@@ -170,23 +184,24 @@ namespace Gex
                 attitude=(attitude*Quaternion.Euler(angular*dt)).normalized;
                 bool boosting=burn && boost>0 && !brake;
                 boost=Mathf.Clamp01(boost+dt*(boosting?-.23f:burn?0:.092f));
-                float limit=cruise*engines*.5f;
-                throttle=Mathf.Clamp(throttle+power*dt*105,-48,limit);
+                float limit=CruiseLimit(engines);
+                float thrust=ThrustRatio(engines);
+                throttle=Mathf.Clamp(throttle+power*dt*105*thrust,-48,limit);
                 strafe=Vector2.ClampMagnitude(strafe,1);
                 var local=attitude*new Vector3(strafe.x,strafe.y,0);
                 if(brake)
                 {
                     throttle=0;
-                    velocity=Vector3.MoveTowards(velocity,Vector3.zero,168*dt);
+                    velocity=Vector3.MoveTowards(velocity,Vector3.zero,168*Mathf.Sqrt(thrust)*dt);
                 }
                 else if(assist)
                 {
-                    var desired=Forward*(boosting?limit*2.7f:throttle)+local*75;
-                    velocity=Vector3.MoveTowards(velocity,desired,(boosting?106:48)*engines*dt);
+                    var desired=Forward*(boosting?limit*2.7f:throttle)+local*(75*Mathf.Sqrt(thrust));
+                    velocity=Vector3.MoveTowards(velocity,desired,(boosting?212:96)*thrust*dt);
                 }
                 else
                 {
-                    velocity+=((boosting?2.45f:power)*Forward+local*.75f)*(48*engines*dt);
+                    velocity+=((boosting?2.45f:power)*Forward+local*.75f)*(96*thrust*dt);
                     velocity=Vector3.ClampMagnitude(velocity,limit*2.7f);
                     throttle=Vector3.Dot(velocity,Forward);
                 }

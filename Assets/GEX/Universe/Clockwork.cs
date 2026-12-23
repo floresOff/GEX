@@ -119,7 +119,7 @@ namespace Gex.Universe
             foreach(var v in ships)
             {
                 Require(ships[v.id]==v && (uint)v.sector<Atlas.Count && v.load>=0 && v.load<=v.quantity &&
-                    (uint)v.hull<Plans.Ships.Length && v.owner>=0 && v.owner<=Player,"vessel");
+                    (uint)v.home<sites.Count && (uint)v.hull<Plans.Ships.Length && v.owner>=0 && v.owner<=Player,"vessel");
                 Require(v.rendezvous>=0 && v.rendezvous<=sites.Count && (v.rendezvous==0 || (v.owner==Player && v.hold && v.captain>=0)),"return order");
                 if(v.captain>=0) Require(people[v.captain].ship==v.id,"duplicate captain");
                 if(v.passenger>=0)

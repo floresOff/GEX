@@ -39,6 +39,7 @@ namespace Gex
                 throw new InvalidDataException("Неверная цель навигации");
             world.Validate();
             flight.world=world;
+            flight.SetAirframe(world.Flagship.Plan);
         }
 
         static string Digest(string json)

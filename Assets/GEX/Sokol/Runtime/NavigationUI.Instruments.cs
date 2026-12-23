@@ -38,7 +38,7 @@ namespace Gex
             Text(left.x+9,left.y+left.height*.15f,reading,size,cyan,Left,left.width*.55f);
             Text(left.xMax-8,left.y+left.height*.15f,"м/с",size,dim,RightAlign,left.width*.38f);
             Text(left.center.x,left.y+left.height*.43f,speed.ToString("+0;−0;0"),size+9,white,Center,left.width-4);
-            var max=Mathf.Max(1,ship.cruise*game.Count(game.engine)*.5f);
+            var max=Mathf.Max(1,ship.CruiseLimit(game.Count(game.engine)));
             Gauge(left.x+9,left.y+left.height*.59f,left.width-18,Mathf.Abs(speed)/max,speed<0?amber:cyan,4);
             Text(left.x+9,left.y+left.height*.79f,"ФОРСАЖ",size-1,dim,Left,left.width*.61f);
             Text(left.xMax-8,left.y+left.height*.79f,$"{ship.boost*100:0}%",size,white,RightAlign,left.width*.39f);

@@ -32,6 +32,7 @@ namespace Gex
             quartz=Paint(baseMat,new Color32(181,124,224,255));
             hazard=Paint(route,new Color(2,.36f,.04f));
             mineral=RockMesh();
+            PrepareKits(baseMat);
         }
 
         Mesh RockMesh()

@@ -210,14 +210,7 @@ namespace Gex
                     if(!fit && slot.installed) slot.Remove();
                 }
             }
-            if(IsSokol) { flight.cruise=205; flight.agility=1; }
-            else
-            {
-                int max=1;
-                foreach(var part in world.Flagship.Plan.parts) if(part.good==Goods.Engine) max=part.count;
-                flight.cruise=world.Flagship.Plan.speed*2f/max;
-                flight.agility=world.Flagship.Plan.size switch { "S"=>.86f, "M"=>.63f, "L"=>.41f, _=>.28f };
-            }
+            flight.SetAirframe(world.Flagship.Plan);
         }
         public void Fit(int good,bool install)
         {
