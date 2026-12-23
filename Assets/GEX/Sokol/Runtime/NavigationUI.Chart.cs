@@ -251,7 +251,8 @@ namespace Gex
             Text(22,h-204,hops==0?Distance((ship.position-ship.target.Position).magnitude):"Переходов до сектора   "+hops,15,white);
             int reserve=ship.FuelFor(ship.target);
             int tank=sim.Flagship.fuel;
-            Text(22,h-177,reserve>tank?$"Мало топлива · {reserve} / {tank} ед.":$"Топливо · путь {reserve} / бак {tank} ед.",15,reserve>tank?bad:mint,Left,Side-30);
+            string source=sim.Flagship.Plan.Electric?"Заряд":"Топливо";
+            Text(22,h-177,$"{source} · путь {reserve} / есть {tank} ед.",15,reserve>tank?bad:mint,Left,Side-30);
             Box(16,h-154,Side-32,42,cyan);
             Text(Side/2,h-133,ship.mode==Guidance.Pilot?"G    ОТКЛЮЧИТЬ":"G    АВТОПИЛОТ",17,ink,TextAnchor.MiddleCenter);
             Box(16,h-105,Side-32,42,Fade(cyan,.13f));

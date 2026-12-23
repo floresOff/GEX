@@ -47,7 +47,7 @@ namespace Gex
             Readout.Modules=>"ЛКМ    Переключить выбранную систему",
             Readout.Market=>"ЛКМ    Рынок     Колесо    Сменить товар",
             Readout.Job=>"ЛКМ    Спрос и контракты",
-            Readout.Fuel=>"ЛКМ    Заправки и запасные канистры",
+            Readout.Fuel=>"ЛКМ    Пополнить запас хода",
             Readout.Reserve=>"Удерживать ЛКМ    Форсаж",
             Readout.Deposit=>"ЛКМ    К жиле или добыть     Колесо    Выбрать",
             Readout.Power=>"ЛКМ    Переключить щит",

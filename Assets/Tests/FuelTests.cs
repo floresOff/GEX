@@ -10,7 +10,7 @@ public class FuelTests
     public static void FreshTank(World w)
     {
         var v=w.Flagship;
-        w.ledger.opening[Goods.Fuel]+=v.Plan.tank-v.fuel;
+        w.ledger.opening[v.Plan.energy]+=v.Plan.tank-v.fuel;
         v.fuel=v.Plan.tank;
         v.spentRange=0;
     }
@@ -36,6 +36,46 @@ public class FuelTests
             Assert.Greater(f.transits,0);
             Assert.AreEqual(8.6f*World.RailRate*GreatRing.Speed,v.spentRange,2f);
         }
+        w.Validate();
+    }
+
+    [TestCase(Hull.Courier)]
+    [TestCase(Hull.Liner)]
+    public void BatteryShipsUseCellsInFlightAtDockAndInTheirBillOfMaterials(Hull hull)
+    {
+        var w=World.Found(888+(int)hull);
+        var yard=w.sites[1];
+        Assert.IsTrue(w.OrderShip(yard.id,hull));
+        for(int i=0;i<1200 && yard.Ordered;i++)w.Step();
+        w.Flagship.sector=yard.sector;
+        w.Flagship.pos=yard.pos;
+        Assert.IsTrue(w.Dock(yard.id));
+        var v=w.ships.Find(x=>x.owner==World.Player && x.hull==hull);
+        Assert.IsNotNull(v);
+        Assert.IsTrue(w.TakeHelm(v.id));
+        Assert.AreEqual(v.Plan.packs,v.fittings[Goods.Battery]);
+        Assert.IsFalse(w.LoadModule(Goods.Battery,false));
+        Assert.IsTrue(v.Plan.Electric);
+        Assert.AreEqual(v.Plan.tank/2,v.fuel);
+        w.Undock();
+        var model=new FlightModel {world=w,sector=yard.sector};
+        long before=w.Inventory(Goods.Cell), fuel=w.Inventory(Goods.Fuel);
+        int start=v.fuel;
+        for(int i=0;i<1500 && start==v.fuel;i++)
+            model.Advance(.02f,1,Vector3.zero,Vector2.zero,true,false,2);
+        Assert.Less(v.fuel,start);
+        Assert.AreEqual(fuel,w.Inventory(Goods.Fuel));
+        Assert.AreEqual(before-(start-v.fuel),w.Inventory(Goods.Cell));
+        var solar=w.sites.Find(s=>s.kind==Site.Solar && w.PowerStock(s,v)>0);
+        v.sector=solar.sector;
+        v.pos=solar.pos;
+        Assert.IsTrue(w.Dock(solar.id));
+        long cash=w.Cash;
+        int stock=solar.stock[Goods.Cell];
+        Assert.AreEqual(1,w.FuelQuote(solar,v,1,out int bill));
+        Assert.IsTrue(w.Refuel(1));
+        Assert.AreEqual(stock-1,solar.stock[Goods.Cell]);
+        Assert.AreEqual(cash-bill,w.Cash);
         w.Validate();
     }
 

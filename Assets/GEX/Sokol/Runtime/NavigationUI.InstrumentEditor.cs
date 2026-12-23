@@ -23,7 +23,7 @@ namespace Gex
             "Боковая и вертикальная скорость относительно носа корабля. Нажми для смены режима стабилизации.",
             "Колесо выбирает местную жилу. Нажми для перелёта, повтори у месторождения для добычи.",
             "Состояние оборудования. Нажми для включения или отключения генераторов щита.",
-            "Топливо и расчётная дальность. Нажми для поиска колонки, заправки в порту или из трюма.",
+            "Топливо или заряд батареи и расчётная дальность. Нажми для поиска подходящей станции.",
             "Экран погашен. Нажми на него в кабине, чтобы вернуть прибор."
         };
 
@@ -103,7 +103,7 @@ namespace Gex
                 int id=j;
                 Btn(cx+unit*j,y+66,unit-6,(j+1).ToString(),()=>game.screenIndex=id,j==k,38,phosphors[profile.screens[j].tint]);
             }
-            Text(cx,y+139,Dashboard.Widgets[(int)instrument.widget],23,hue,Left,427);
+            Text(cx,y+139,instrument.widget==Readout.Fuel && sim.Flagship.Plan.Electric?"Заряд":Dashboard.Widgets[(int)instrument.widget],23,hue,Left,427);
             Copy(cx,y+175,434,selection.Slim && instrument.widget!=Readout.Blank?
                 "Шкала в процентах. "+Hint(instrument):Instructions[(int)instrument.widget],16,3,white);
 
@@ -158,7 +158,7 @@ namespace Gex
             {
                 Readout widget=(Readout)i;
                 bool ok=selection.Accepts(widget);
-                Btn(right+17+(i%2)*206,y+64+i/2*38,198,Dashboard.Widgets[i],
+                Btn(right+17+(i%2)*206,y+64+i/2*38,198,widget==Readout.Fuel && sim.Flagship.Plan.Electric?"Заряд":Dashboard.Widgets[i],
                     !ok?null:()=>profile.screens[k].widget=widget,widget==instrument.widget,34,hue,16);
             }
 

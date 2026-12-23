@@ -10,6 +10,13 @@ namespace Gex.Universe
         public static bool Pump(Station s)=>!s.Building && (s.kind==Site.Port || s.kind==Site.City ||
             s.kind==Site.Yard || s.kind==Site.FuelWorks || s.kind==Site.Depot);
 
+        public static bool Serves(Station s,int good)
+        {
+            if(good==Fuel)return Pump(s);
+            return good==Cell && !s.Building && (s.kind==Site.Solar || s.kind==Site.City ||
+                s.kind==Site.Yard || s.kind==Site.Port || s.kind==Site.Depot);
+        }
+
         // A unit is removed after its last metre of range is used. Fractional consumption follows the hull.
         public void Burn(Vessel ship,float distance)
         {
@@ -19,7 +26,8 @@ namespace Gex.Universe
             if(units<=0)return;
             ship.spentRange-=ship.Plan.rangePerUnit*units;
             ship.fuel-=units;
-            ledger.used[Fuel]+=units;
+            ledger.used[ship.Plan.energy]+=units;
+            if(ship.Plan.Electric)ledger.powered+=units;
             if(ship.fuel==0)
             {
                 ship.spentRange=0;
@@ -27,23 +35,25 @@ namespace Gex.Universe
             }
         }
 
-        public int PumpStock(Station station,int owner=Player)
+        public int PumpStock(Station station,int owner=Player,int good=Fuel)
         {
-            if(station==null || !Pump(station) || station.paused || !Allowed(owner,station.owner,Fuel))return 0;
-            int reserve=station.kind==Site.Yard ? 50 : 0;
-            return Math.Max(0,station.Free(Fuel)-reserve);
+            if(station==null || !Serves(station,good) || station.paused || !Allowed(owner,station.owner,good))return 0;
+            int reserve=good==Cell ? station.kind==Site.City?40:station.kind==Site.Yard?55:0 :
+                station.kind==Site.Yard?50:0;
+            return Math.Max(0,station.Free(good)-reserve);
         }
+        public int PowerStock(Station station,Vessel ship)=>PumpStock(station,ship.owner,ship.Plan.energy);
         public Station FuelStop(Vessel ship)
         {
             Station best=null;
             int score=int.MaxValue;
             foreach(var s in sites)
             {
-                int stock=PumpStock(s,ship.owner);
+                int stock=PowerStock(s,ship);
                 if(stock<=0)continue;
                 int hops=Atlas.Distance(ship.sector,s.sector);
                 if(hops*110>score)continue;
-                int price=ship.owner==s.owner ? 0 : Ask(s,Fuel,ship.owner);
+                int price=ship.owner==s.owner ? 0 : Ask(s,ship.Plan.energy,ship.owner);
                 if(price>Available(ship.owner))continue;
                 int distance=hops==0?(int)(ship.pos-s.pos).Length:hops*4400+2200;
                 int rank=distance/36+price*2+(stock<Math.Min(15,ship.Plan.tank-ship.fuel)?36:0);
@@ -57,13 +67,13 @@ namespace Gex.Universe
         public int FuelQuote(Station station,Vessel ship,int requested,out int bill)
         {
             bill=0;
-            int amount=Math.Min(requested,Math.Min(ship.Plan.tank-ship.fuel,PumpStock(station,ship.owner)));
+            int amount=Math.Min(requested,Math.Min(ship.Plan.tank-ship.fuel,PowerStock(station,ship)));
             if(amount<=0)return 0;
             if(station.owner==ship.owner)return amount;
             long cash=Available(ship.owner);
             for(int i=0;i<amount;i++)
             {
-                int cost=Quote(station,Fuel,true,ship.owner,-i);
+                int cost=Quote(station,ship.Plan.energy,true,ship.owner,-i);
                 if(bill+cost>cash)return i;
                 bill+=cost;
             }
@@ -74,37 +84,50 @@ namespace Gex.Universe
             int amount=FuelQuote(station,ship,requested,out bill);
             if(amount<=0)return 0;
             Transfer(ship.owner,station.owner,bill);
-            station.stock[Fuel]-=amount;
+            int good=ship.Plan.energy;
+            station.stock[good]-=amount;
             station.balance+=bill;
             station.turnover+=bill;
             ship.fuel+=amount;
             ship.profit-=bill;
-            ledger.fills++;
-            ledger.dispensed+=amount;
-            ledger.pumpIncome+=bill;
-            Traded(Fuel,amount,bill);
-            TrackTrade(station.owner,ship.owner,Fuel,amount);
+            if(ship.Plan.Electric)
+            {
+                ledger.charges++;
+                ledger.charged+=amount;
+                ledger.chargeIncome+=bill;
+            }
+            else
+            {
+                ledger.fills++;
+                ledger.dispensed+=amount;
+                ledger.pumpIncome+=bill;
+            }
+            Traded(good,amount,bill);
+            TrackTrade(station.owner,ship.owner,good,amount);
             return amount;
         }
-        string FullTank()=>Flagship.spentRange>0?"В баке нет места для целой единицы":"Бак полон";
+        string FullTank()=>Flagship.spentRange>0?"Свободно меньше одной единицы":Flagship.Plan.Electric?"Батарея заряжена":"Бак полон";
         public bool Refuel(int requested=int.MaxValue)
         {
-            if(dock<0 || Flagship.dock!=dock)return Say("Нужна стыковка с заправкой");
+            if(dock<0 || Flagship.dock!=dock)return Say("Нужна стыковка с подходящей станцией");
             if(Flagship.fuel==Flagship.Plan.tank)return Say(FullTank());
             var station=sites[dock];
-            if(PumpStock(station)==0)return Say("Нет доступного топлива в этом доке");
+            bool electric=Flagship.Plan.Electric;
+            if(PowerStock(station,Flagship)==0)return Say(electric?"Нет доступных ячеек или зарядного поста":"Нет доступного топлива в этом доке");
             int amount=FillAt(station,Flagship,requested,out int bill);
-            if(amount==0)return Say("Не хватает кредитов на заправку");
-            return Say("Заправлено "+amount+" ед.   /   "+bill+" кр.",true);
+            if(amount==0)return Say(electric?"Не хватает кредитов на зарядку":"Не хватает кредитов на заправку");
+            return Say((electric?"Получено энергоячеек · ":"Заправлено · ")+amount+" ед.   /   "+bill+" кр.",true);
         }
 
         public bool UseCanisters()
         {
-            int qty=Math.Min(cargo[Fuel],Flagship.Plan.tank-Flagship.fuel);
-            if(qty<=0)return Say(Flagship.fuel==Flagship.Plan.tank?FullTank():"В трюме нет топлива");
-            cargo[Fuel]-=qty;
-            Flagship.fuel+=qty;
-            return Say("Из трюма в бак · "+qty+" ед.",true);
+            var v=Flagship;
+            int good=v.Plan.energy;
+            int qty=Math.Min(cargo[good],v.Plan.tank-v.fuel);
+            if(qty<=0)return Say(v.fuel==v.Plan.tank?FullTank():v.Plan.Electric?"В трюме нет энергоячеек":"В трюме нет топлива");
+            cargo[good]-=qty;
+            v.fuel+=qty;
+            return Say((v.Plan.Electric?"Из трюма в батарею · ":"Из трюма в бак · ")+qty+" ед.",true);
         }
 
         bool SeekFuel(Vessel ship,Person pilot)
@@ -115,7 +138,7 @@ namespace Gex.Universe
                 var station=sites[ship.dock];
                 if(FillAt(station,ship,int.MaxValue,out int bill)>0)
                 {
-                    pilot.Remember("Заправка · "+station.name+" · "+bill+" кр.");
+                    pilot.Remember((ship.Plan.Electric?"Зарядка · ":"Заправка · ")+station.name+" · "+bill+" кр.");
                     ship.wait=2;return true;
                 }
             }
@@ -124,21 +147,22 @@ namespace Gex.Universe
             if(pump==null || pump.id==ship.dock)
             {
                 if(ship.fuel>0)return false;
-                pilot.Remember("Нужна заправка. Жду доступное топливо.");
+                pilot.Remember(ship.Plan.Electric?"Батарея пуста. Жду поставку ячеек.":"Нужна заправка. Жду доступное топливо.");
                 ship.wait=12;
                 return true;
             }
             ship.goal=pump.id;
             ship.task=Activity.Refuel;
             pilot.plan=Intention.Supply;
-            pilot.Remember("На заправку · "+pump.name+" · остаток "+ship.Fill+"%");
+            pilot.Remember((ship.Plan.Electric?"На зарядку · ":"На заправку · ")+pump.name+" · остаток "+ship.Fill+"%");
             return true;
         }
         void DrainAtRetirement(Vessel v,Station port)
         {
-            int recovered=Math.Min(v.fuel,Demand(port,Fuel));
-            port.stock[Fuel]+=recovered;
-            ledger.losses[Fuel]+=v.fuel-recovered;
+            int good=v.Plan.energy;
+            int recovered=Math.Min(v.fuel,Demand(port,good));
+            port.stock[good]+=recovered;
+            ledger.losses[good]+=v.fuel-recovered;
             v.fuel=0;v.spentRange=0;
         }
     }

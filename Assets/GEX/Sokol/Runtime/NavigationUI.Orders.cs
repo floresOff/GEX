@@ -111,7 +111,7 @@ namespace Gex
             var s=sim.sites[yard];
             float x=X+19,b=Mid-38,r=Right+20;
             var spec=Plans.For(order);
-            Head(x,181,spec.name,b,"Класс "+spec.size);
+            Head(x,181,spec.name,b,(spec.Electric?"Электро · ":"Топливо · ")+spec.size,spec.Electric?mint:amber);
             Text(x,233,$"Трюм   {spec.space} м³       Сборка   {spec.seconds} с       Рейсовая скорость   {spec.speed} м/с",16,white,Left,b);
             Text(x,276,"КОМПЛЕКТАЦИЯ",14,dim);
             Text(x+b*.72f,276,"СКЛАД  /  НУЖНО",14,dim,RightAlign);
@@ -142,7 +142,7 @@ namespace Gex
             Btn(r,End-56,317,"Товары верфи",()=>Inspect(s.id));
         }
 
-        static readonly string[] Duties={"Торговля","Добыча руды","Сбор газа","Пассажиры","Строительство","Патруль"};
+        static readonly string[] Duties={"Торговля","Добыча руды","Сбор газа","Пассажиры","Строительство","Патруль","Добыча нефти"};
         void Fleet()
         {
             float x=X+20,b=Mid-40,r=Right+20;
@@ -253,9 +253,9 @@ namespace Gex
                 Btn(r+209,y,49,"−",game.InPort && installed>(item==Goods.Engine?1:0) && sim.Room>=Goods.Size[item]?()=>game.Fit(item,false):null,false,36,cyan,20);
                 Btn(r+265,y,49,"+",game.InPort && sim.cargo[i]>0?()=>game.Fit(item,true):null,false,36,cyan,20);
             }
-            PairLine(r,627,317,"Топливо",FuelGauge(v),v.Fill<=15?bad:mint);
+            PairLine(r,627,317,v.Plan.Electric?"Заряд · "+v.Plan.packs+" мод.":"Топливо",FuelGauge(v),v.Fill<=15?bad:mint);
             Gauge(r,652,317,v.Fill*.01f,mint);
-            if(helm)Btn(r,End-57,317,"Y    Заправки",game.FuelAction);
+            if(helm)Btn(r,End-57,317,v.Plan.Electric?"Y    Зарядные станции":"Y    Заправки",game.FuelAction);
             else PairLine(r,End-42,317,"Запас хода",(v.Range*.001f).ToString("0.#")+" км");
         }
     }

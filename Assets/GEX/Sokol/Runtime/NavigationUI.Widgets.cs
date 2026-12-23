@@ -73,7 +73,7 @@ namespace Gex
             }
 
             string heading=id==Readout.Flight?(ship.mode!=Guidance.Manual?"АВТО":ship.assist?"СТАБ":"ДРЕЙФ"):
-                id==Readout.Market?"РЫНОК":id==Readout.Deposit?"ЖИЛА":Dashboard.Widgets[(int)id].ToUpperInvariant();
+                id==Readout.Fuel && sim.Flagship.Plan.Electric?"ЗАРЯД":id==Readout.Market?"РЫНОК":id==Readout.Deposit?"ЖИЛА":Dashboard.Widgets[(int)id].ToUpperInvariant();
             string unit=id switch
             {
                 Readout.Flight or Readout.Drift=>"м/с",Readout.Hold=>"м³",Readout.Market=>"кр.",
@@ -89,10 +89,10 @@ namespace Gex
                 case Readout.Fuel:
                     Large(.385f,display,28);Bar(.54f,fraction,color);
                     Small(.69f,(sim.Flagship.Range*.001f).ToString("0.#")+" км",white);
-                    Small(.87f,"ЗАПРАВКИ",color,14);break;
+                    Small(.87f,sim.Flagship.Plan.Electric?"ЗАРЯДКА":"ЗАПРАВКИ",color,14);break;
                 case Readout.Flight:
                     Large(.412f,display,31);Bar(.582f,fraction,speed<0?amber:color);
-                    Pair(.755f,"БАК",sim.Flagship.Fill+"%",sim.Flagship.Fill<=15?bad:white);
+                    Pair(.755f,sim.Flagship.Plan.Electric?"ЗАРЯД":"БАК",sim.Flagship.Fill+"%",sim.Flagship.Fill<=15?bad:white);
                     Bar(.89f,boost,mint);break;
                 case Readout.Hold:
                     Large(.413f,display,24);Bar(.57f,fraction,color);
@@ -201,7 +201,7 @@ namespace Gex
         void SlimGauge(Rect area,ScreenSetup entry,PanelSlot slot,Color32 color,float fraction,string display)
         {
             fraction=Mathf.Clamp01(fraction);
-            string label=Dashboard.Widgets[(int)entry.widget];
+            string label=entry.widget==Readout.Fuel && sim.Flagship.Plan.Electric?"Заряд":Dashboard.Widgets[(int)entry.widget];
             if(slot.shape==PaneShape.Strip)
             {
                 glass.Label(area.x+7,area.center.y,64,label,15,color);
@@ -214,7 +214,7 @@ namespace Gex
                 string key=entry.widget switch
                 {
                     Readout.Reserve=>"Ф",Readout.Health=>"К",Readout.Hold=>"Т",Readout.Navigation=>"М",
-                    Readout.Fuel=>"Б",Readout.Danger=>"!",_=>"V"
+                    Readout.Fuel=>sim.Flagship.Plan.Electric?"Э":"Б",Readout.Danger=>"!",_=>"V"
                 };
                 glass.Label(area.center.x,area.y+13,area.width-4,key,16,color,.5f);
                 for(int i=0;i<12;i++)

@@ -15,7 +15,9 @@ namespace Gex.Universe
             foreach (var p in parts)
             {
                 s.Store[p.good]-=p.count;
-                if(!ship || p.good<Engine) account[p.good]+=p.count;
+                if(ship && Hardware(p.good))continue;
+                int fill=ship && p.good==Plans.For(s.order).energy?Plans.For(s.order).tank/2:0;
+                account[p.good]+=p.count-fill;
             }
         }
         void Short(Station s,int g)

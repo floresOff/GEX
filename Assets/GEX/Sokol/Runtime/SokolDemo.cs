@@ -159,8 +159,8 @@ namespace Gex
                 else Say("Точка достигнута");
             }
             if(flight.mode!=Guidance.Pilot)autoDock=-1;
-            if(fuelMark>15 && world.Flagship.Fill<=15)Say("Остаток топлива 15% · Y  заправка");
-            if(flight.Emergency && hadFuel)Say("Резервный привод · 48 м/с · Y  заправка");
+            if(fuelMark>15 && world.Flagship.Fill<=15)Say(world.Flagship.Plan.Electric?"Заряд 15% · Y  зарядка":"Остаток топлива 15% · Y  заправка");
+            if(flight.Emergency && hadFuel)Say("Резервный привод · 48 м/с · Y  к станции");
         }
 
         public void Pulse()

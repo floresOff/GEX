@@ -25,6 +25,7 @@ static class Program
         for(int g=0;g<Count;g++)
             Console.WriteLine($"{Name[g],-22} src {w.ledger.made[g]+w.ledger.extracted[g],7} transported {w.ledger.delivered[g],7} left {w.Inventory(g),6} px {w.ticker[g],5}");
         Console.WriteLine($"BELTS regions {w.bands.Count} fields {w.fields.Count} sunlight {w.sunlight.Min()}-{w.sunlight.Max()}% surveys {w.ledger.prospects} exhausted {w.ledger.exhausted} newLocations {w.ledger.relocated}");
+        Console.WriteLine($"ELECTRIC burned {w.ledger.powered} sessions {w.ledger.charges} supplied {w.ledger.charged} turnover {w.ledger.chargeIncome} packs {w.ledger.made[Battery]} active {w.ships.Count(s=>s.Active && s.Plan.Electric)} chargers {w.sites.Count(s=>w.PumpStock(s,World.Player,Cell)>0)}");
         Console.WriteLine($"FUEL burnt {w.ledger.used[Fuel]} fills {w.ledger.fills} dispensed {w.ledger.dispensed} turnover {w.ledger.pumpIncome} dry {w.ledger.dryTanks} dryNow {w.ships.Count(s=>s.Active && s.fuel==0)} workingPumps {w.sites.Count(s=>w.PumpStock(s)>0)}");
         foreach(var s in w.sites.Where(s=>s.kind==Site.Yard || s.Building)) Console.WriteLine($"{s.id} {s.name} {w.Status(s)} ships {s.orders} age {w.tick-s.created} stalled {w.tick-s.shortageSince}");
         Console.WriteLine("CASH "+string.Join(" ",w.bank)+" REL "+string.Join(" ",w.treaties.Select(t=>t.value)));

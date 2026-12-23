@@ -261,7 +261,7 @@ namespace Gex
                 });
                 if(hover || active)Box(x,80,tab,49,Fade(cyan,active?.11f:.06f));
                 if(active)Box(x,127,tab,3,cyan);
-                Text(x+tab/2,104,Tabs[i],17,active?cyan:hover?white:dim,Center,tab-4);
+                Text(x+tab/2,104,i==(int)Page.Fuel && sim.Flagship.Plan.Electric?"Зарядка":Tabs[i],17,active?cyan:hover?white:dim,Center,tab-4);
             }
             Box(20,Top,319,End-Top,paper);
             Box(X,Top,Mid,End-Top,paper);

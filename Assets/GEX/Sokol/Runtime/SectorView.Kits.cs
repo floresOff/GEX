@@ -144,6 +144,17 @@ namespace Gex
         void FrameKit(Vessel v,Material livery,Material lamp)
         {
             bool liner=v.hull==Hull.Liner;
+            if(v.Plan.Electric)
+            {
+                for(int side=-1;side<=1;side+=2)
+                for(int i=0;i<v.Plan.packs;i++)
+                {
+                    float z=-4.53f+2.35f*i;
+                    Panel(steel,new Vector3(1.46f*side,1.83f,z),new Vector3(.73f,.52f,2.1f));
+                    for(int cell=0;cell<5;cell++)
+                        Part(route,new Vector3(1.46f*side,2.115f,z-.72f+.36f*cell),new Vector3(.54f,.05f,.14f));
+                }
+            }
             Panel(graphite,Vector3.zero,new Vector3(3.76f,2.38f,13.2f));
             Panel(alloy,new Vector3(0,-.52f,.25f),new Vector3(4.3f,1.63f,12.25f));
             Panel(steel,new Vector3(0,-.66f,-3.15f),new Vector3(7.85f,1.1f,4.14f));

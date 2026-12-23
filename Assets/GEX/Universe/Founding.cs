@@ -205,14 +205,10 @@ namespace Gex.Universe
             var v=new Vessel {id=ships.Count,owner=owner,hull=hull,sector=yard.sector,home=origin,
                 dock=origin,pos=yard.pos,last=yard.pos,facing=new Place(0,0,1),built=tick,wait=Roll(10)};
             v.pos=v.last=ChooseBerth(v,yard.id+1,yard.pos,ships);
+            v.fuel=tick==0?v.Plan.tank:v.Plan.tank/2;
+            if(tick==0)ledger.opening[v.Plan.energy]+=v.fuel;
             foreach (var p in v.Plan.parts)
             {
-                if(p.good==Fuel)
-                {
-                    v.fuel=tick==0 ? v.Plan.tank : p.count;
-                    if(tick==0)ledger.opening[Fuel]+=v.fuel;
-                    continue;
-                }
                 if (!Hardware(p.good)) continue;
                 v.fittings[p.good]=p.count;
                 if (tick==0) ledger.opening[p.good]+=p.count;

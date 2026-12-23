@@ -82,7 +82,7 @@ namespace Gex.Universe
                         if(v.owner!=b.owner) amount=(int)Math.Min(amount,(Available(b.owner)+b.procurement)/offer);
                         if(amount<=0) continue;
                         int distance=Atlas.Distance(a.sector,b.sector);
-                        int fuelCost=(3200*(approach+distance+1)+v.Plan.rangePerUnit-1)/v.Plan.rangePerUnit*Price[Fuel];
+                        int fuelCost=(3200*(approach+distance+1)+v.Plan.rangePerUnit-1)/v.Plan.rangePerUnit*Price[v.Plan.energy];
                         if(carrier && amount*gain<fuelCost+5)continue;
                         int risk=Risk(v,captain,b.sector)+Risk(v,captain,a.sector)/3;
                         float potential=Clamp(gain*100/Price[g],-30,90)*(1f+captain.ambition*.012f);

@@ -24,7 +24,7 @@ namespace Gex
             ExplorationTargets(good);
             Text(x+9,319,"УЧАСТКИ И РАЗВЕДКА",14,dim);
             Text(x+b*.56f,319,"ЗАПАС",14,dim,RightAlign);
-            Text(x+b*.78f,319,"ТОПЛИВО",14,dim,RightAlign);
+            Text(x+b*.78f,319,sim.Flagship.Plan.Electric?"ЗАРЯД":"ТОПЛИВО",14,dim,RightAlign);
             ListArea(1,x,337,b,End-407,50,seams.Count+exploration.Count,(i,y)=>
             {
                 if(i>=seams.Count)
@@ -117,9 +117,10 @@ namespace Gex
             float x=X+18,b=Mid-36;
             var site=sim.sites[selected];
             Head(x,181,site.name,b,Atlas.States[site.owner]);
-            int pump=sim.PumpStock(site);
+            bool electric=sim.Flagship.Plan.Electric;
+            int pump=sim.PowerStock(site,sim.Flagship);
             Text(x,224,Names[site.sector]+"   /   "+sim.Status(site),16,site.shortage>=0?amber:dim,Left,b-(pump>0?302:147));
-            if(pump>0)Btn(x+b-289,209,155,sim.dock==selected?"Y   Заправить":"Топливо · "+sim.Ask(site,Goods.Fuel),()=>OpenFuel(site.id),false,34,mint,15);
+            if(pump>0)Btn(x+b-289,209,155,sim.dock==selected?(electric?"Y   Зарядить":"Y   Заправить"):(electric?"Заряд · ":"Топливо · ")+sim.Ask(site,sim.Flagship.Plan.energy),()=>OpenFuel(site.id),false,34,mint,15);
             Btn(x+b-124,209,124,sim.dock==selected?"В доке":"К доку",sim.dock==selected?null:()=>Navigate(site),true,34);
             int count=Goods.Raw(good)?5:4;
             if(offers>=count)offers=1;

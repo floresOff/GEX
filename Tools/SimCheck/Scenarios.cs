@@ -87,6 +87,38 @@ static class Scenarios
         Console.WriteLine("OK 24 graduation paths, independent identity, unaltered markets, father and fittings");
     }
 
+    static void CheckElectric()
+    {
+        foreach(var hull in new[]{Hull.Courier,Hull.Liner})
+        {
+            var w=World.Found(888+(int)hull);
+            var yard=w.sites[1];
+            var plan=Plans.For(hull);
+            Check(plan.Electric && plan.parts.All(p=>p.good!=Fuel) && plan.parts.Count(p=>p.good==Cell)==1,"electric BOM");
+            Check(w.OrderShip(yard.id,hull),w.message);
+            for(int i=0;i<1200 && yard.Ordered;i++)w.Step();
+            Visit(w,yard);
+            var v=w.ships.First(s=>s.owner==World.Player && s.hull==hull);
+            Check(w.TakeHelm(v.id) && v.fuel==plan.tank/2 && v.fittings[Battery]==plan.packs && !w.LoadModule(Battery,false),"electrical fittings");
+            long oil=w.Inventory(Fuel),power=w.Inventory(Cell);
+            w.Burn(v,plan.rangePerUnit*2+.25f);
+            Check(w.Inventory(Fuel)==oil && w.Inventory(Cell)==power-2,"no liquid consumption");
+            Visit(w,w.sites.First(s=>s.kind==Site.FuelWorks));
+            Check(!w.Refuel(2),"a synthesis plant cannot charge");
+            var solar=w.sites.First(s=>s.kind==Site.Solar && w.PowerStock(s,v)>=5);
+            Visit(w,solar);
+            int stock=solar.stock[Cell];
+            long cash=w.Cash;
+            Check(w.FuelQuote(solar,v,3,out var payment)==3 && w.Refuel(3) && w.Cash==cash-payment &&
+                solar.stock[Cell]==stock-3 && w.Inventory(Cell)==power-2,"metered charging at a solar farm");
+            Check(w.Trade(solar.id,Cell,2,true) && w.UseCanisters() && w.cargo[Cell]==0,"cell cartridge");
+            w.Advance(300);
+            Check(w.ledger.powered>2 && w.ledger.charges>1 && w.ledger.made[Battery]>0,"NPC battery and module chain");
+            w.Validate();
+        }
+        Console.WriteLine("OK electric courier and liner, physical batteries and energy metering");
+    }
+
     static void CheckFuel()
     {
         var world=World.Graduate("Ада Рид","Полярная",0,0,5);
@@ -244,6 +276,7 @@ static class Scenarios
             Check(Raw(g) || Plans.Source(g)>=0,"source "+Name[g]);
         CheckGraduation();
         CheckFuel();
+        CheckElectric();
         CheckNavigation();
         CheckSurveys();
         CheckPassages();

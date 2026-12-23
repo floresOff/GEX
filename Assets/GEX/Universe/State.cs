@@ -51,6 +51,7 @@ namespace Gex.Universe
         public int goods=-1, load, quantity, pay, cost, wait, progress, launches, built, miles, trips;
         public int passenger=-1, health=100, nextIncident, retireAt, restrictGood=-1, restrictSector=-1;
         public int prospect=-1;
+        // Whole units held in the drive, denominated in Plan.energy. spentRange stores the fractional use.
         public int fuel;
         public float spentRange;
         // A positive berth refers to station+1, a negative one to -(deposit+1).
@@ -146,7 +147,8 @@ namespace Gex.Universe
         public long[] opening=new long[Goods.Count], extracted=new long[Goods.Count], made=new long[Goods.Count],
             processed=new long[Goods.Count], used=new long[Goods.Count], installed=new long[Goods.Count],
             construction=new long[Goods.Count], losses=new long[Goods.Count], delivered=new long[Goods.Count];
-        public long money, transitPaid, dispensed, pumpIncome;
+        public long money, transitPaid, dispensed, pumpIncome, charged, chargeIncome, powered;
+        public int charges;
         public int fills, dryTanks, sidesteps, yields, gateHolds;
         public int discoveries, exhausted, relocated, deployments, prospects;
         public int plotted, detours, risks, direct, recharted, railForward, railBack, railFallback, hostileRuns;

@@ -126,8 +126,9 @@ namespace Gex.Universe
             if(depot.Building || depot.owner==Player) { v.retireAt=tick+30; return false; }
             // Recover usable modules in a port. Spent components stay on the loss account.
             DrainAtRetirement(v,depot);
-            for(int g=Engine;g<=Probe;g++)
+            for(int g=Engine;g<Count;g++)
             {
+                if(!Hardware(g))continue;
                 int recovered=depot.kind==Site.Port ? Math.Min(Demand(depot,g),v.fittings[g]/2) : 0;
                 depot.stock[g]+=recovered;
                 ledger.losses[g]+=v.fittings[g]-recovered; v.fittings[g]=0;
