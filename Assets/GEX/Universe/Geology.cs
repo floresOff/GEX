@@ -71,17 +71,12 @@ namespace Gex.Universe
             var gas=rng.Permutation();
             var shale=rng.Permutation();
             int clouds=13+rng.Next(7),oilFields=11+rng.Next(6);
-            int primary=Ore;
             for(int s=0;s<Atlas.Count;s++)
             {
                 sunlight[s]=36+light[s]*7+rng.Next(8);
-                // Only the academy's demonstration ore and the early smelter contract
-                // are fixed. Every other deposit varies with the campaign.
-                bool guaranteed=s==0 || IsCapital(s);
-                int type=rng.Next(10);
-                primary=s switch { 0 or 5 or 15=>Ore,2 or 7=>Crystal,3 or 8=>Ice,
-                    _=>type<4?Ore:type<7?Ice:Crystal };
-                if(guaranteed || rock[s]<19)
+                // Stratified sampling keeps all inputs available without priming any particular market.
+                int primary=Ore+rock[s]%3;
+                if(rock[s]<19)
                     FormBand(s,BandType.Asteroids,primary,2+rng.Next(3),ref rng);
                 if(gas[s]<clouds)FormBand(s,BandType.Nebula,Gas,1+rng.Next(3),ref rng);
                 if(shale[s]<oilFields)FormBand(s,BandType.Shale,Oil,1+rng.Next(2),ref rng);

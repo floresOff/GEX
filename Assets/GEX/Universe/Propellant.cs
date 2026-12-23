@@ -82,6 +82,7 @@ namespace Gex.Universe
             ledger.fills++;
             ledger.dispensed+=amount;
             ledger.pumpIncome+=bill;
+            Traded(Fuel,amount,bill);
             TrackTrade(station.owner,ship.owner,Fuel,amount);
             return amount;
         }
@@ -135,7 +136,7 @@ namespace Gex.Universe
         }
         void DrainAtRetirement(Vessel v,Station port)
         {
-            int recovered=Math.Min(v.fuel,OpenDemand(port,Fuel));
+            int recovered=Math.Min(v.fuel,Demand(port,Fuel));
             port.stock[Fuel]+=recovered;
             ledger.losses[Fuel]+=v.fuel-recovered;
             v.fuel=0;v.spentRange=0;

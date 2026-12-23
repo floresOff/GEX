@@ -109,10 +109,15 @@ namespace Gex.Universe
                 due[sites[client.preferred].owner]+=grantHeld;
             }
             else Require(fareHeld==0 && grantHeld==0 && Flagship.passenger<0,"orphan charter");
+            Require(tradedValue.Length==Count && tradedUnits.Length==Count,"price records");
             foreach(var c in jobs)
             {
-                Require(c.remaining>0 && c.remaining<=c.quantity && c.bonus>=0,"contract");
-                due[sites[c.site].owner]+=c.bonus;
+                Require((uint)c.site<sites.Count && sites[c.site].owner!=Player && (uint)c.good<Count &&
+                    c.remaining>0 && c.remaining<=c.quantity && c.prices?.Length==c.quantity && c.until>tick &&
+                    c.funded>=0 && c.funded<=c.Outstanding && DeliveryFor(sites[c.site],c.good)==c,"contract");
+                foreach(var price in c.prices)Require(price>0,"order price");
+                inbound[c.site,c.good]+=c.remaining;
+                due[sites[c.site].owner]+=c.Outstanding;
             }
             foreach(var v in ships)
             {
@@ -171,7 +176,7 @@ namespace Gex.Universe
                     Require(s.stock[g]>=0 && s.buildStock[g]>=0 && s.Free(g)>=0,"negative warehouse");
                     Require(s.Building ? s.stock[g]==0 : s.buildStock[g]==0,"mixed construction and operating stock");
                     Require(s.incoming[g]==inbound[s.id,g] && s.outgoing[g]==outbound[s.id,g],"cargo reservation");
-                    if(s.Building) Require(s.buildStock[g]+s.incoming[g]<=s.target[g],"overbuilt");
+                    if(s.incoming[g]>0 || s.Building) Require(s.Store[g]+s.incoming[g]<=s.target[g],"overcommitted demand");
                 }
             }
             for(int g=0;g<Count;g++)

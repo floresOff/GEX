@@ -12,7 +12,7 @@ namespace Gex
     public sealed partial class NavigationUI
     {
         enum Page { Overview, Sector, Market, Freight, Build, Yards, Fleet, Citizens, Council, Fuel }
-        static readonly string[] Tabs={"Обзор","Секторы","Рынок","Заявки","Стройки","Верфи","Флот","Жители","Совет","Заправки"};
+        static readonly string[] Tabs={"Обзор","Секторы","Рынок","Контракты","Стройки","Верфи","Флот","Жители","Совет","Заправки"};
         readonly Color mint=new Color32(95,235,180,255), bad=new Color32(255,132,107,255),
             paper=new Color32(12,24,39,249), tint=new Color32(19,37,54,252), faint=new Color32(39,60,78,255);
         readonly List<(Rect area,Action run)> clicks=new();
@@ -60,7 +60,7 @@ namespace Gex
         }
         public void ResetDesk()
         {
-            localVersion=-1; pilotFile=false; ResetLookup(); passengerBoard=false; client=-1;
+            localVersion=bookTime=bookCancel=-1; bookMode=bookQty=bookPosition=0; pilotFile=false; ResetLookup(); passengerBoard=false; client=-1;
             clicks.Clear();wheels.Clear(); Array.Clear(scroll,0,scroll.Length);
             sector=ship.sector; selected=sector; page=Page.Overview;
             person=vessel=jobIndex=pair=0; yard=1; crewShip=crewSite=-1;
@@ -74,6 +74,7 @@ namespace Gex
             ResetLookup();
             if(next!=Page.Citizens)crewShip=crewSite=-1;
             if(next==Page.Overview)pilotFile=false;
+            if(next==Page.Freight){bookTime=-1;bookCancel=-1;}
             page=next;
         }
         public void Inspect(int id)
@@ -94,7 +95,7 @@ namespace Gex
                 good=Mathf.Max(0,first);
             }
             foreach(var c in sim.jobs)
-                if(c.taken && (c.site==id || (sim.Supply(site,c.good)>0 && sim.cargo[c.good]<c.remaining)))
+                if(c.site==id || (sim.Supply(site,c.good)>0 && sim.cargo[c.good]<c.remaining))
                 {
                     good=c.good;qty=c.site==id ? c.remaining : c.remaining-sim.cargo[c.good];break;
                 }

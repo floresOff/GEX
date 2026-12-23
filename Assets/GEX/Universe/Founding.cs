@@ -97,8 +97,6 @@ namespace Gex.Universe
                     if (s.kind==Site.Port) fill=38+w.Roll(32);
                     s.stock[g]=Math.Max(1,s.target[g]*fill/100);
                 }
-                if (s.sector==0 && s.kind==Site.Metals) s.stock[Ore]=0;
-                if (s.id==1) s.stock[Engine]=0;
                 if (Pump(s)) s.stock[Fuel]=s.target[Fuel]*(63+w.Roll(26))/100;
                 for (int g=0;g<Count;g++) w.ledger.opening[g]+=s.stock[g];
             }
@@ -134,9 +132,6 @@ namespace Gex.Universe
             w.CountHomes();
             w.ledger.money=w.TotalMoney();
             w.RecordPrices();
-            w.Advertise(w.sites[1],Engine,2);
-            w.Advertise(w.sites.Find(t=>t.sector==0 && t.kind==Site.Metals),Ore,12);
-            w.News("Первая смена. Верфь «Контур» ждёт двигатели из Рубежа.",0,1);
             return w;
         }
 

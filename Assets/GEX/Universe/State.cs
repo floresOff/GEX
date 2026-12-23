@@ -127,8 +127,16 @@ namespace Gex.Universe
     [Serializable]
     public sealed class Contract
     {
-        public int site, good, quantity, remaining, until, bonus;
-        public bool taken;
+        // A signed order is a claim against both a real warehouse and the buyer's cash.
+        public int site, good, quantity, remaining, until, funded;
+        public int[] prices;
+        public int Payment(int amount)
+        {
+            int sum=0;
+            for(int i=0;i<Math.Min(amount,remaining);i++)sum+=prices[quantity-remaining+i];
+            return sum;
+        }
+        public int Outstanding=>Payment(remaining);
     }
 
     [Serializable]
@@ -165,6 +173,7 @@ namespace Gex.Universe
         public long[] clearing=new long[Atlas.Nations];
         public int[] standing=new int[Atlas.Nations], danger=new int[Atlas.Count], protection=new int[Atlas.Count];
         public int[] cargo=new int[Goods.Count], prices=new int[Goods.Count*Samples], ticker=new int[Goods.Count];
+        public long[] tradedValue=new long[Goods.Count], tradedUnits=new long[Goods.Count];
         public int[] delegation=new int[Atlas.Nations*3];
         public int dock=-1, personalShip, mined, extractedField=-1, aidTime, mineTime;
         public int charter, pickupDeadline, fareHeld, grantHeld;

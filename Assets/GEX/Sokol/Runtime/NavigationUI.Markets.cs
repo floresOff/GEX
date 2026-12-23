@@ -14,7 +14,7 @@ namespace Gex
         static string EquipmentFor(int item)=>item switch
         {
             Goods.Oil=>"Нужен нефтяной шахтёр с термозондом.",
-            Goods.Gas=>"Установи газосборник на газовый шахтёр.",
+            Goods.Gas=>"Нужен установленный газосборник.",
             _=>"Подойдёт курсовая пушка. Бур увеличивает выход сырья."
         };
 
@@ -60,7 +60,7 @@ namespace Gex
             foreach(var s in sim.sites)
             {
                 if(!sim.Allowed(Atlas.Player,s.owner,item))continue;
-                if((buy ? sim.Supply(s,item) : sim.Demand(s,item))>0)stations.Add(s);
+                if((buy ? sim.Supply(s,item) : sim.MarketDemand(s,item))>0)stations.Add(s);
             }
             stations.Sort((a,b)=>
             {
@@ -142,7 +142,7 @@ namespace Gex
                 ListArea(1,x,338,b,End-415,41,products.Count,(i,y)=>
                 {
                     int item=products[i];
-                    int have=sim.Supply(site,item),want=sim.Demand(site,item);
+                    int have=sim.Supply(site,item),want=sim.MarketDemand(site,item);
                     Row(x,y,b,41,item==good,()=>{good=item;qty=1;scroll[0]=Mathf.Max(0,item-5);});
                     Text(x+9,y+19,Goods.Name[item],16,item==site.shortage?amber:white,Left,b*.39f);
                     Text(x+b*.56f,y+19,site.Store[item]+" / "+site.target[item],15,dim,RightAlign,105);
@@ -174,7 +174,7 @@ namespace Gex
                     Row(x,y,b,50,s.id==selected,()=>{ selected=s.id;sector=s.sector;qty=1; });
                     Text(x+8,y+15,s.name,15,white,Left,b*.5f);
                     Text(x+8,y+35,Names[s.sector]+"   ·   "+Atlas.Distance(ship.sector,s.sector)+" пер.",14,dim,Left,b*.5f);
-                    Text(x+b*.65f,y+24,(buy?sim.Supply(s,id):sim.Demand(s,id)).ToString(),16,dim,RightAlign,90);
+                    Text(x+b*.65f,y+24,(buy?sim.Supply(s,id):sim.MarketDemand(s,id)).ToString(),16,dim,RightAlign,90);
                     Text(x+b*.82f,y+24,s.owner==Atlas.Player?"Свои":(buy?sim.Ask(s,id):sim.Bid(s,id)).ToString(),16,mint,RightAlign,90);
                     Btn(x+b*.84f,y+6,b*.16f-4,s.id==sim.dock?"Товар":"Лететь",
                         ()=>{if(sim.dock==s.id)SelectGood(s.id,id);else Navigate(s);},false,36,cyan,15);
@@ -194,11 +194,14 @@ namespace Gex
             bool here=sim.dock==s.id, free=s.owner==Atlas.Player;
             int maxBuy=sim.Limit(s,good,true),maxSell=sim.Limit(s,good,false);
             int buy=free && !s.Building ? s.Free(good) : sim.Supply(s,good);
-            int sell=sim.Demand(s,good);
+            int sell=sim.MarketDemand(s,good);
             bool access=sim.Allowed(Atlas.Player,s.owner,good);
-            PairLine(x,434,b,"Станция продаёт",buy==0?"—":free?"× "+buy:buy+" по "+sim.Ask(s,good),mint);
-            PairLine(x,466,b,"Станция купит",sell==0?"—":free?"× "+sell:sell+" по "+sim.Bid(s,good),amber);
+            var job=sim.DeliveryFor(s,good);
+            if(!access)buy=0;
+            PairLine(x,434,b,"Продажа от",buy==0?"—":free?"× "+buy:buy+" по "+sim.Ask(s,good),mint);
+            PairLine(x,466,b,job!=null?"По контракту":"Закупка до",job!=null?job.remaining+" за "+Money(job.Outstanding):sell==0?"—":free?"× "+sell:sell+" по "+sim.Bid(s,good),amber);
             Box(x,488,b,1,faint);
+            bool canOrder=!free && (sell>0 || job!=null);
             if(!here)
             {
                 int source=Plans.Source(good);
@@ -219,7 +222,8 @@ namespace Gex
                     Text(x,524,"ДОБЫЧА",14,dim);
                     Copy(x,560,b,good==Goods.Oil?"На нефтяной шахтёр нужен термозонд с завода горного оборудования.":good==Goods.Gas?"Установи газосборник или закажи газовый шахтёр.":"Подлети к жиле и удерживай J. Бур увеличивает выход сырья.");
                 }
-                Btn(x,End-60,b,access?"Курс к доку":"Эмбарго",access?()=>Navigate(s):null,true);
+                if(canOrder)Btn(x,End-111,b,job!=null?"Мой контракт":"Условия поставки",()=>FocusOrder(s.id,good),false,39,amber);
+                Btn(x,End-60,b,access || job!=null?"Курс к доку":"Эмбарго",access || job!=null?()=>Navigate(s):null,true);
                 return;
             }
             qty=Mathf.Clamp(qty,1,Mathf.Max(1,Mathf.Max(maxBuy,maxSell)));
@@ -227,11 +231,11 @@ namespace Gex
             Text(x+99,528,qty.ToString(),20,white,Center,82);
             Btn(x+147,508,52,"+",qty<Mathf.Max(maxBuy,maxSell)?()=>qty++:null,false,40,white,20);
             Btn(x+206,508,111,"Макс.",()=>qty=Mathf.Max(maxBuy,maxSell),false,40);
-            var job=sim.jobs.Find(c=>c.taken && c.good==good && c.site==s.id);
-            string hint=job!=null ? $"Осталось ×{job.remaining}   /   Премия  +{Money(job.bonus)}" :
+            string hint=job!=null ? $"Осталось ×{job.remaining}   /   до {DayTime(job.until)}" :
                 !access?"Эмбарго · доступно только снабжение":free?"Перемещение между своими складами":"Цена меняется с каждой единицей";
             Text(x,570,hint,15,job!=null?amber:dim,Left,b);
             int item=good;
+            if(canOrder)Btn(x,End-154,b,job!=null?"Мой контракт":"Условия поставки",()=>FocusOrder(s.id,item),false,37,amber);
             Btn(x,End-106,b,free?"Взять в трюм":maxBuy>=qty?"Купить   −"+Money(sim.Total(s,item,qty,true)):"Купить",
                 qty<=maxBuy?()=>Check(sim.Trade(s.id,item,qty,true)):null,true);
             Btn(x,End-57,b,free?"Разгрузить":maxSell>=qty?"Продать   +"+Money(sim.Total(s,item,qty,false)):"Продать",

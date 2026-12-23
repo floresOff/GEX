@@ -76,18 +76,15 @@ static class Scenarios
             Check(w.standing.All(n=>n==0) && ship.owner==World.Player && w.Cash==750 &&
                 w.people[pilot.father].race==race && w.people[pilot.father].followed,"independent graduate");
             Check(ship.fittings[Engine]==1 && ship.fittings[Gun]==1 && ship.fittings.Sum()==2,"father's basic ship");
-            var job=w.jobs.Single(c=>w.sites[c.site].sector==sector && c.quantity==8);
-            Check(!job.taken && w.Accept(job),"optional local job");
-            var field=w.fields.First(d=>d.good==job.good && d.sector==sector);
+            Check(w.jobs.Count==0 && w.surveyRack==1 && !w.fields.Any(d=>d.Known(World.Player)) &&
+                w.sites.All(s=>s.incoming.Sum()==0),"no staged job, guaranteed coordinates or reservations");
+            var snapshot=World.Found(w.seed);
+            Check(w.sites.All(s=>s.stock.SequenceEqual(snapshot.sites[s.id].stock)),"graduation does not manipulate stocks");
             w.Undock();
-            ship.pos=field.pos;
-            for(int i=0;i<8;i++){ Check(w.Mine(field.id),w.message); w.Step(); }
-            Visit(w,w.sites[job.site]);
-            Check(w.Trade(job.site,job.good,8,false) && w.Cash>Pilot.StartingCash &&
-                pilot.departed && w.ledger.fulfilled==1,"first paid flight in every start");
+            Check(pilot.departed,"leave academy without obligations");
             w.Validate();
         }
-        Console.WriteLine("OK 24 graduation paths, independent identity, local job, father and fittings");
+        Console.WriteLine("OK 24 graduation paths, independent identity, unaltered markets, father and fittings");
     }
 
     static void CheckFuel()
@@ -256,7 +253,9 @@ static class Scenarios
         Check(!w.Trade(0,Metal,1,true) && !w.Dock(0),"no remote inventory");
         var mill=w.sites.Find(s=>s.sector==0 && s.kind==Site.Metals);
         var ore=w.fields.Find(s=>s.sector==0 && s.good==Ore);
-        Check(w.Accept(w.jobs.Find(c=>c.good==Ore)),w.message);
+        int bill=w.Total(mill,Ore,12,false), price=w.Bid(mill,Ore);
+        Check(w.Sign(mill.id,Ore,12,bill),w.message);
+        Check(w.Bid(mill,Ore)<price,"signed delivery impacts open quote");
         w.Flagship.pos=ore.pos;
         long before=w.Cash;
         for(int i=0;i<12;i++)
@@ -266,9 +265,8 @@ static class Scenarios
             w.Step();
         }
         Visit(w,mill);
-        int price=w.Bid(mill,Ore);
         Check(w.Trade(mill.id,Ore,12,false),w.message);
-        Check(w.Cash>before && w.cargo[Ore]==0 && w.ledger.fulfilled==1 && w.Bid(mill,Ore)<price,"paid delivery with price impact");
+        Check(w.Cash==before+bill && w.cargo[Ore]==0 && w.ledger.fulfilled==1,"paid delivery with price impact");
         Check(!w.Trade(mill.id,Ore,1,false) && !w.Trade(mill.id,Ore,-1,true),"negative or empty cargo");
         Check(w.LoadModule(Gun,false) && w.locker[Gun]==1 && w.cargo[Gun]==1,"remove physical fitting");
         Check(w.LoadModule(Gun,true) && !w.LoadModule(Gun,true),"remount without cloning");
@@ -300,12 +298,13 @@ static class Scenarios
 
         var yard=World.Found();
         var dock=yard.sites[1];
+        // Construct a shortage solely in this fixture and move every unit to the supplier.
+        var engines=yard.sites.Find(s=>s.sector==0 && s.kind==Site.Engines);
+        engines.stock[Engine]+=dock.stock[Engine];dock.stock[Engine]=0;
+        Check(yard.Sign(dock.id,Engine,2,yard.Total(dock,Engine,2,false)),yard.message);
         Check(yard.OrderShip(dock.id,Hull.Courier) && !yard.OrderShip(dock.id,Hull.Courier),"exclusive slipway");
         yard.Step();
         Check(dock.Ordered && dock.orderLeft==0 && dock.shortage>=0,"missing engine blocks launch");
-        var contract=yard.jobs.Find(j=>j.site==1);
-        Check(yard.Accept(contract),yard.message);
-        var engines=yard.sites.Find(s=>s.sector==0 && s.kind==Site.Engines);
         Visit(yard,engines);
         Check(yard.Trade(engines.id,Engine,2,true),yard.message);
         Visit(yard,dock);

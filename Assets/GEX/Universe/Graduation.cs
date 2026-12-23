@@ -79,15 +79,9 @@ namespace Gex.Universe
             parent.followed=true;
             parent.relation=72;
             parent.Remember("Подарил старый «Сокол» на выпускной. "+identity.name+" теперь летает самостоятельно.");
-            var field=w.fields.Find(d=>d.sector==sector && d.good>=Ore && d.good<=Crystal);
-            var mill=w.sites.Find(s=>s.sector==sector && Uses(s,field.good));
-            if(mill==null || w.Demand(mill,field.good)<8)
-                throw new InvalidOperationException("Нет местной заявки для выпускника");
-            // The home academy shares the coordinates of the first contract and one survey buoy.
-            field.spotted|=1<<Player;
+            // The starter ship carries one recoverable probe. Only sensors discover individual pockets.
             w.surveyRack=1;
             w.ledger.opening[Survey]++;
-            w.Advertise(mill,field.good,8);
             w.News("Выпуск из лётной академии · "+identity.name+". Основана компания «"+identity.company+"».",sector,city);
             w.News(parent.name+" передал тебе свой «Сокол».",sector,city,parent.id,3);
             w.ledger.money=w.TotalMoney();

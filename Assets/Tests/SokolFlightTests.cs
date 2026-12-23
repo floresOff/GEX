@@ -216,7 +216,7 @@ public class SokolFlightTests
             type.GetField("testDirectory").SetValue(controller,temp);
             KeyDown(Key.F5);yield return null;
             Assert.AreEqual(tick,world.tick);
-            string save=System.IO.Path.Combine(temp,"ring.save");
+            string save=System.IO.Path.Combine(temp,"belts.save");
             Assert.IsTrue(System.IO.File.Exists(save));
             Release();yield return null;
             world.Advance(10);

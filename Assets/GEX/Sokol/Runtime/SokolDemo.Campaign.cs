@@ -26,7 +26,7 @@ namespace Gex
         {
             string root=Application.isEditor && !string.IsNullOrEmpty(testDirectory)?
                 testDirectory:Path.Combine(Application.persistentDataPath,"GEX");
-            return Path.Combine(root,automatic?"ring.auto":"ring.save");
+            return Path.Combine(root,automatic?"belts.auto":"belts.save");
         }
         public string CraftName => IsSokol ? "Сокол" : world.Flagship.Plan.name;
 

@@ -133,10 +133,10 @@ namespace Gex
                     }
                     else
                     {
-                        var job=sim.jobs.Find(c=>c.taken);
+                        var job=sim.jobs.Count>0?sim.jobs[0]:null;
                         if(job==null)
                         {
-                            Large(.46f,sim.jobs.Count.ToString());Small(.708f,"Заявки",color);
+                            Large(.46f,"Рынок");Small(.708f,"Спрос и цены",color);
                             Small(.886f,"ОТКРЫТЬ",white,13);
                         }
                         else

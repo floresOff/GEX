@@ -31,12 +31,10 @@ public class GraduationTests
             Assert.AreEqual(1,w.locker[Goods.Gun]);
             Assert.AreEqual(1,w.locker[Goods.Engine]);
             Assert.AreEqual(0,w.locker[Goods.Shield]);
-            var job=w.jobs.First(c=>w.sites[c.site].sector==w.Flagship.sector && c.quantity==8 && !c.taken);
-            var fields=new System.Collections.Generic.List<Deposit>();
+            Assert.IsEmpty(w.jobs);
+            Assert.IsFalse(w.fields.Any(f=>f.Known(World.Player)));
+            Assert.AreEqual(1,w.surveyRack);
             var flight=new FlightModel {world=w,sector=w.Flagship.sector,position=w.Flagship.pos.Vector()};
-            flight.NearbyDeposits(job.good,fields);
-            Assert.AreEqual(w.Flagship.sector,fields[0].sector);
-            Assert.GreaterOrEqual(fields[0].reserve-fields[0].claimed,8);
             Assert.AreEqual(0,flight.FuelFor(Destination.For(w.sites[w.dock])));
             w.Validate();
         }
@@ -129,7 +127,7 @@ public class GraduationTests
             InputSystem.settings.updateMode=oldMode;
             InputSystem.settings.backgroundBehavior=bg;
             InputSystem.settings.editorInputBehaviorInPlayMode=focus;
-            if(File.Exists(Path.Combine(temp,"ring.save")))File.Delete(Path.Combine(temp,"ring.save"));
+            if(File.Exists(Path.Combine(temp,"belts.save")))File.Delete(Path.Combine(temp,"belts.save"));
             if(Directory.Exists(temp) && Directory.GetFileSystemEntries(temp).Length==0)Directory.Delete(temp);
         }
         LogAssert.NoUnexpectedReceived();

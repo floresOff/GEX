@@ -136,8 +136,7 @@ namespace Gex.Universe
                 int problem=0;
                 foreach(var field in fields)
                     if(field.sector==s.sector && field.reserve>1000) problem++;
-                Hull next=s.orders==0 && s.id==1 ? Hull.Fighter :
-                    danger[s.sector]>55 ? Hull.Corvette :
+                Hull next=danger[s.sector]>55 ? Hull.Corvette :
                     problem>1 && s.orders%5==1 ? (s.orders%2==0 ? Hull.Gas : Hull.Rock) :
                     (Hull)((s.id+s.orders*3)%Plans.Ships.Length);
                 Commission(s,next,s.owner);
@@ -231,7 +230,7 @@ namespace Gex.Universe
                 if(s.sector!=sector || s.Building) continue;
                 for(int g=0;g<Count;g++)
                 {
-                    int need=OpenDemand(s,g);
+                    int need=Demand(s,g);
                     if(need<=0) continue;
                     int producer=Plans.Source(g);
                     if(producer<0) continue;

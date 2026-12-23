@@ -128,7 +128,7 @@ namespace Gex.Universe
             DrainAtRetirement(v,depot);
             for(int g=Engine;g<=Probe;g++)
             {
-                int recovered=depot.kind==Site.Port ? Math.Min(OpenDemand(depot,g),v.fittings[g]/2) : 0;
+                int recovered=depot.kind==Site.Port ? Math.Min(Demand(depot,g),v.fittings[g]/2) : 0;
                 depot.stock[g]+=recovered;
                 ledger.losses[g]+=v.fittings[g]-recovered; v.fittings[g]=0;
             }

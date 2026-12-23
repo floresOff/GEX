@@ -59,16 +59,14 @@ namespace Gex.Universe
                 foreach(var a in sellers[g])
                 {
                     if(!Allowed(a.owner,v.owner,g)) continue;
-                    // Distinct retail and bulk lots let an arriving pilot buy even when many haulers depart together.
-                    int counter=a.owner==Player ? 0 : Math.Max(1,Math.Min(12,a.target[g]/4));
-                    int have=Math.Min(Supply(a,g)-counter,v.Plan.space/Size[g]);
+                    int have=Math.Min(Supply(a,g),v.Plan.space/Size[g]);
                     if(have<=0) continue;
                     int approach=Atlas.Distance(v.sector,a.sector);
                     foreach(var b in buyers[g])
                     {
                         if(a==b || !RouteAllowed(v,b.sector) || !Allowed(v.owner,b.owner,g) || !Allowed(a.owner,b.owner,g)) continue;
                         if((a.kind==Site.Port || a.kind==Site.Depot) && (b.kind==Site.Port || b.kind==Site.Depot) && !b.Building) continue;
-                        int amount=Math.Min(have,OpenDemand(b,g));
+                        int amount=Math.Min(have,Demand(b,g));
                         if(amount==0 || (amount*Size[g]<10 && !b.Building && !b.Ordered && b.shortage!=g &&
                             b.Need(g)*3<b.target[g])) continue;
                         int ask=Quote(a,g,true,v.owner,-amount/2);
@@ -92,9 +90,15 @@ namespace Gex.Universe
                         float score=(priority+potential-risk+trust+(b.owner==v.owner ? 14 : 0))*
                             (.65f+Math.Min(32,amount*Size[g])*.022f)/(1+.38f*approach+.32f*distance);
                         if(score<=best) continue;
+                        // A midpoint is only a search heuristic. Commit the actual market ladder for each side.
+                        amount=Affordable(a,g,amount,true,v.owner,Available(v.owner));
+                        amount=Affordable(b,g,amount,false,v.owner,Available(b.owner)+b.procurement);
+                        if(amount<=0)continue;
+                        int invoice=Lot(a,g,amount,true,v.owner);
+                        int payment=Lot(b,g,amount,false,v.owner);
+                        if(carrier && payment-invoice<fuelCost+5)continue;
                         best=score; src=a; dst=b; item=g; qty=amount;
-                        cost=v.owner==a.owner ? 0 : ask*amount;
-                        revenue=v.owner==b.owner ? 0 : offer*amount;
+                        cost=invoice;revenue=payment;
                     }
                 }
             }
@@ -103,10 +107,7 @@ namespace Gex.Universe
             v.cost=cost; v.pay=revenue;
             src.outgoing[item]+=qty; dst.incoming[item]+=qty;
             reserved[v.owner]+=cost;
-            // Shift the funded portion of this order from the site's budget to the cargo reservation.
-            int funded=Math.Min(revenue,dst.procurement);
-            dst.procurement-=funded;
-            reserved[dst.owner]+=revenue-funded;
+            ReserveDelivery(dst,revenue);
             v.task=Activity.ToPickup;
             captain.plan=Vital(item) && captain.empathy>captain.ambition ? Intention.Aid : Intention.Profit;
             return true;
@@ -133,7 +134,7 @@ namespace Gex.Universe
                 foreach(var buyer in buyers[g])
                 {
                     if(!RouteAllowed(v,buyer.sector) || !Allowed(v.owner,buyer.owner,g)) continue;
-                    int n=Math.Min(available,OpenDemand(buyer,g));
+                    int n=Math.Min(available,Demand(buyer,g));
                     if(n<1 || (n<10 && buyer.shortage!=g && n<available)) continue;
                     int bid=Quote(buyer,g,false,v.owner,n/2);
                     if(v.owner!=buyer.owner) n=(int)Math.Min(n,Available(buyer.owner)/bid);
@@ -141,13 +142,15 @@ namespace Gex.Universe
                     int d=Atlas.Distance(v.sector,seam.sector)+Atlas.Distance(seam.sector,buyer.sector);
                     float score=(Priority(buyer,g,captain)+90+bid-Risk(v,captain,seam.sector))*(n+4)*yieldWeight/(1+d*.65f);
                     if(score<=best) continue;
+                    n=Affordable(buyer,g,n,false,v.owner,Available(buyer.owner)+buyer.procurement);
+                    if(n<=0)continue;
                     best=score; units=n; source=seam; dst=buyer;
-                    price=v.owner==buyer.owner ? 0 : bid*n;
+                    price=Lot(buyer,g,n,false,v.owner);
                 }
             }
             if(source==null)return Scout(v,captain,terrain);
             v.goods=source.good; v.quantity=units; v.field=source.id; v.goal=dst.id; v.pay=price;
-            source.claimed+=units; dst.incoming[v.goods]+=units; reserved[dst.owner]+=price;
+            source.claimed+=units; dst.incoming[v.goods]+=units; ReserveDelivery(dst,price);
             v.task=Activity.ToField; captain.plan=Intention.Supply;
             return true;
         }
@@ -159,6 +162,7 @@ namespace Gex.Universe
             a.outgoing[v.goods]-=v.quantity;
             reserved[v.owner]-=v.cost;
             Transfer(v.owner,a.owner,v.cost);
+            Traded(v.goods,v.quantity,v.cost);
             a.balance+=v.cost; a.turnover+=v.cost;
             v.load=v.quantity; v.task=Activity.Deliver; v.wait=2;
         }
@@ -170,6 +174,7 @@ namespace Gex.Universe
             b.Store[g]+=v.load;
             reserved[b.owner]-=v.pay;
             Transfer(b.owner,v.owner,v.pay);
+            Traded(g,v.load,v.pay);
             b.balance-=v.pay; b.turnover+=v.pay;
             ledger.delivered[g]+=v.load; ledger.voyages++;
             var p=people[v.captain];

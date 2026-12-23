@@ -119,17 +119,9 @@ namespace Gex
             Text(x+81,406,parent.name,18,white,Left,238);
             Btn(x+326,376,140,"Профиль",()=>{game.CityDesk();Profile(d.father);},false,39,amber);
             Copy(x,465,457,"«Помнишь свой первый полёт со мной? Теперь „Сокол“ твой. Один движок я перебрал, второй придётся купить. И щит поставь, как заработаешь. С выпуском!»",18,6,white);
-            var first=sim.jobs.Find(c=>sim.sites[c.site].sector==ship.sector && c.quantity==8 && Goods.Raw(c.good));
-            if(!d.departed && first!=null)
-            {
-                Text(x,619,"Первый заработок   /   по желанию",15,dim);
-                Btn(x,643,466,"Заявка   ·   "+Goods.Name[first.good]+" × 8     +"+Money(first.bonus),()=>
-                {
-                    game.CityDesk();Go(Page.Freight);passengerBoard=false;
-                    jobIndex=sim.jobs.IndexOf(first);
-                },false,43,amber,17);
-            }
-            else Btn(x,643,466,"Моя компания",()=>{game.CityDesk();Go(Page.Overview);});
+            Text(x,619,"Свободный полёт    /    «"+d.company+"»",15,dim,Left,460);
+            Btn(x,643,226,"Моя компания",()=>{game.CityDesk();Go(Page.Overview);},false,43,amber,17);
+            Btn(x+233,643,233,"Рынок сектора",()=>{game.CityDesk();OpenSector(ship.sector);},false,43,cyan,17);
             Btn(x,h-87,176,"B   В город",game.CityDesk,false,55,white,17);
             Btn(x+183,h-87,283,"E    Вылететь",game.LeaveCity,true,55,accent,19);
         }

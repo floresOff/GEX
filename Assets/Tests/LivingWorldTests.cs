@@ -127,9 +127,16 @@ public class LivingWorldTests
     public void NoTradeDuplicatesOrFreeShips()
     {
         var w=World.Found();
+        var yard=w.sites[1];
+        var supplier=w.sites.First(s=>s.kind==Site.Engines);
+        Assert.Greater(yard.stock[Goods.Engine],0);
+        // Test an actual stockout without hard-coding it in the opening galaxy.
+        supplier.stock[Goods.Engine]+=yard.stock[Goods.Engine];
+        yard.stock[Goods.Engine]=0;
         Assert.IsTrue(w.OrderShip(1,Hull.Courier));
         w.Step();
-        Assert.AreEqual(0,w.sites[1].orderLeft);
+        Assert.AreEqual(0,yard.orderLeft);
+        Assert.Greater(w.MarketDemand(yard,Goods.Engine)+yard.incoming[Goods.Engine],0);
         Assert.IsFalse(w.Trade(0,Goods.Water,2,true));
         w.Advance(1000);
         w.Validate();
@@ -222,7 +229,11 @@ public class LivingWorldTests
         var model=(FlightModel)Field("flight");
         var field=w.fields.Find(d=>d.good==Goods.Ore && d.sector==0);
         var mill=w.sites.Find(s=>s.kind==Site.Metals && s.sector==0);
-        Assert.IsTrue(w.Accept(w.jobs.Find(c=>c.good==Goods.Ore)));
+        int invoice=w.Total(mill,Goods.Ore,12,false);
+        Assert.IsTrue(w.Sign(mill.id,Goods.Ore,12,invoice));
+        Call("SetCourse",Destination.For(w.bands[field.band]),false);
+        for(int i=0;i<60 && model.mode==Guidance.Pilot;i++)Call("Fly",1f,0f,Vector3.zero);
+        Call("Survey",false);
         Call("SetCourse",Destination.For(field),false);
         for(int i=0;i<60 && model.mode==Guidance.Pilot;i++) Call("Fly",1f,0f,Vector3.zero);
         Call("Track");
@@ -236,7 +247,7 @@ public class LivingWorldTests
         for(int i=0;i<60 && model.mode==Guidance.Pilot;i++) Call("Fly",1f,0f,Vector3.zero);
         Assert.AreEqual(mill.id,w.dock);
         Assert.IsTrue(w.Trade(mill.id,Goods.Ore,12,false),w.message);
-        Assert.Greater(w.Cash,old);
+        Assert.AreEqual(old+invoice,w.Cash);
         Assert.AreEqual(1,w.ledger.fulfilled);
         Assert.IsTrue((bool)type.GetProperty("deskOpen").GetValue(controller));
         var flags=BindingFlags.Instance|BindingFlags.NonPublic;

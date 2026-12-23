@@ -73,9 +73,9 @@ namespace Gex
             PairLine(r,355,317,"Доставки",sim.ledger.voyages.ToString("N0"),mint);
             PairLine(r,386,317,"Спущено судов",sim.ledger.launches.ToString("N0"),mint);
             if(sim.pilot!=null)Btn(r,413,317,"Пилот   ·   "+sim.pilot.name,()=>pilotFile=true,false,42,cyan);
-            else Head(r,436,"Первая поставка",317);
-            Copy(r,489,312,"Выбери заявку и нажми «Принять». На экране заявки проложи курс к источнику. В доке купи товар, затем доставь его заказчику. Для руды держи J возле жилы.",16,6,white);
-            Btn(r,End-106,317,"Открыть заявки",()=>Go(Page.Freight),true);
+            else Head(r,436,"Торговля",317);
+            Copy(r,489,312,"Сверяй закупочные цены с ценами продавцов. На вкладке «Контракты» можно закрепить цену и объём поставки. Пока контракт не подписан, этот спрос могут закрыть другие перевозчики.",16,6,white);
+            Btn(r,End-106,317,"Спрос и контракты",()=>FocusOrder(),true);
             Btn(r,End-56,317,"Станции поблизости",()=>OpenSector(ship.sector));
         }
         readonly System.Collections.Generic.List<Chronicle> story=new();
@@ -124,45 +124,123 @@ namespace Gex
             Btn(r,End-55,317,"Выбрать участок",()=>Go(Page.Build));
         }
 
+        // Unsigned offers are a disposable view. Keep the selection by site and product while ships trade.
+        readonly System.Collections.Generic.List<(int site,int good,int remaining,int rank)> book=new();
+        static readonly string[] tradeFilters={"Все","Сырьё","Трюм","Мои"};
+        int bookMode,bookTime=-1,bookQty,bookPosition,bookCancel=-1;
+        static int OrderKey(int site,int item)=>1+site*Goods.Count+item;
+        void FocusOrder(int id=-1,int item=-1,int desired=0)
+        {
+            Go(Page.Freight);passengerBoard=false;
+            bookMode=0;bookTime=-1;bookQty=desired;bookCancel=-1;
+            jobIndex=id<0?0:OrderKey(id,item);
+            bookPosition=1;
+        }
+        void RebuildBook()
+        {
+            book.Clear();
+            foreach(var job in sim.jobs)book.Add((job.site,job.good,job.remaining,job.until-int.MaxValue));
+            if(bookMode!=3)
+            foreach(var s in sim.sites)
+            {
+                if(s.owner==Atlas.Player || s.paused)continue;
+                int distance=Atlas.Distance(ship.sector,s.sector);
+                for(int g=0;g<Goods.Count;g++)
+                {
+                    if(s.target[g]<=0 || bookMode==1 && !Goods.Raw(g) || bookMode==2 && sim.cargo[g]<=0)continue;
+                    int n=sim.MarketDemand(s,g);
+                    if(n<=0 || sim.DeliveryFor(s,g)!=null)continue;
+                    int rank=distance*10000+(s.shortage==g || s.Building?0:3000)+(s.kind==Site.Port?1000:0)-
+                        Sim.Percent(n,s.target[g])-sim.Bid(s,g)*100/Goods.Price[g];
+                    book.Add((s.id,g,n,rank));
+                }
+            }
+            book.Sort((a,b)=>a.rank!=b.rank?a.rank.CompareTo(b.rank):OrderKey(a.site,a.good).CompareTo(OrderKey(b.site,b.good)));
+            bookTime=sim.tick;
+        }
         void JobsBoard()
         {
-            Head(40,181,"Заявки",278,passengerBoard?"Рейсы":sim.jobs.Count+" груз.");
-            Btn(34,215,140,"Грузы",()=>{passengerBoard=false;scroll[0]=0;},!passengerBoard,35);
+            Head(40,181,"Контракты",278,passengerBoard?"Рейсы":sim.jobs.Count+" подписано");
+            Btn(34,215,140,"Поставки",()=>{passengerBoard=false;scroll[0]=0;bookTime=-1;},!passengerBoard,35);
             Btn(180,215,143,"Пассажиры",()=>OpenCharters(sim.charter-1),passengerBoard,35);
             if(passengerBoard){Passages();return;}
-            ListArea(0,30,260,299,End-275,64,sim.jobs.Count,(i,y)=>
+            for(int i=0;i<tradeFilters.Length;i++)
             {
-                var job=sim.jobs[i]; var dest=sim.sites[job.site];
-                Row(30,y,299,64,i==jobIndex,()=>jobIndex=i,job.taken?mint:cyan);
-                Text(43,y+19,Goods.Name[job.good],16,white,Left,191);
-                Text(313,y+19,"× "+job.remaining,16,job.taken?mint:amber,RightAlign);
-                Text(43,y+43,Names[dest.sector],14,dim);
-                Text(313,y+43,job.taken?"Взято":Money(job.bonus),14,mint,RightAlign);
+                int mode=i;
+                Btn(31+i*75,259,72,tradeFilters[i],()=>{bookMode=mode;scroll[0]=jobIndex=bookQty=0;bookTime=bookCancel=-1;},bookMode==i,32,cyan,14);
+            }
+            if(bookTime!=sim.tick)RebuildBook();
+            int focus=-1;
+            for(int i=0;i<book.Count;i++)if(OrderKey(book[i].site,book[i].good)==jobIndex){focus=i;break;}
+            if(focus<0 && book.Count>0 && jobIndex==0)
+            {
+                focus=0;
+                jobIndex=OrderKey(book[0].site,book[0].good);
+                bookQty=0;
+            }
+            if(bookPosition!=0){scroll[0]=Mathf.Max(0,focus-1);bookPosition=0;}
+            ListArea(0,30,302,299,End-315,61,book.Count,(i,y)=>
+            {
+                var job=book[i];var dest=sim.sites[job.site];
+                int key=OrderKey(job.site,job.good);
+                bool signed=sim.DeliveryFor(dest,job.good)!=null;
+                Row(30,y,299,61,key==jobIndex,()=>{jobIndex=key;bookQty=0;bookCancel=-1;},signed?mint:cyan);
+                Text(43,y+18,Goods.Name[job.good],16,white,Left,198);
+                Text(311,y+18,"× "+job.remaining,16,signed?mint:amber,RightAlign);
+                Text(43,y+42,Names[dest.sector],14,dim,Left,160);
+                Text(311,y+42,signed?"Подписан":Money(sim.Bid(dest,job.good))+" / ед.",14,mint,RightAlign,126);
             });
             float x=X+22,b=Mid-44,r=Right+20;
             Head(x,181,"Условия поставки",b);
             Head(r,181,"Где получить груз",317);
-            if(sim.jobs.Count==0)
+            if(focus<0)
             {
-                Copy(x,251,b,"Сейчас нет открытых заявок. Они появляются при нехватке материалов на производстве и в городах.");
+                Copy(x,251,b,book.Count==0?"По этому фильтру нет открытых закупок. Станции выставляют только оплачиваемый спрос.":"Спрос закрыт или истёк срок поставки. Выбери другую строку на рынке.");
                 Btn(r,231,317,"Перейти на рынок",()=>Go(Page.Market));return;
             }
-            jobIndex=Mathf.Clamp(jobIndex,0,sim.jobs.Count-1);
-            var c=sim.jobs[jobIndex]; var receiver=sim.sites[c.site];
-            Text(x,257,Goods.Name[c.good]+"   × "+c.remaining,27,white,Left,b);
-            PairLine(x,313,b,"Заказчик",receiver.name);
-            PairLine(x,351,b,"Сектор назначения",Names[receiver.sector],Colors[receiver.sector]);
-            PairLine(x,389,b,"Цена за единицу сейчас",Money(sim.Bid(receiver,c.good)));
-            PairLine(x,427,b,"Бонус при закрытии",Money(c.bonus),mint);
-            PairLine(x,465,b,"Срок",DayTime(c.until),amber);
-            PairLine(x,503,b,"В трюме",sim.cargo[c.good]+" / "+c.remaining);
-            Gauge(x,533,b,sim.cargo[c.good]/(float)c.remaining,mint);
-            Copy(x,572,b,"Сдай товар через «Продать» в доке заказчика. Оплата по местной цене, премия за всю партию. За срыв срока снижается репутация.",16,3);
-            Btn(x,End-102,b,c.taken?"Заявка принята":"Принять заявку",c.taken?null:()=>Check(sim.Accept(c)),!c.taken);
-            Btn(x,End-55,b,sim.dock==c.site?"Разгрузить в доке":"Лететь к заказчику",()=>
+            var c=book[focus];var receiver=sim.sites[c.site];
+            var contract=sim.DeliveryFor(receiver,c.good);
+            int maximum=contract!=null?c.remaining:Mathf.Min(c.remaining,sim.Capacity/Goods.Size[c.good]);
+            int aboard=sim.cargo[c.good];
+            int amount=contract!=null?c.remaining:Mathf.Clamp(bookQty>0?bookQty:aboard>0?aboard:maximum,1,maximum);
+            int payment=contract?.Outstanding??sim.Total(receiver,c.good,amount,false);
+            int keyNow=OrderKey(c.site,c.good);
+            Text(x,244,Goods.Name[c.good],25,white,Left,b-180);
+            Text(x+b,244,contract!=null?"Подписан":"Свободный спрос",16,contract!=null?mint:cyan,RightAlign,179);
+            PairLine(x,289,b,"Покупатель",receiver.name);
+            PairLine(x,323,b,Names[receiver.sector],sim.Status(receiver),Colors[receiver.sector]);
+            PairLine(x,357,b,"На складе  /  ожидается  /  цель",receiver.Store[c.good]+"  +  "+receiver.incoming[c.good]+"  /  "+receiver.target[c.good]);
+            PairLine(x,391,b,contract!=null?"К оплате за остаток":"Партия по рынку",Money(payment),mint);
+            PairLine(x,425,b,contract!=null?"Сдать до":"Срок после подписания",contract!=null?DayTime(contract.until):"1 игровой день",amber);
+            PairLine(x,459,b,"В трюме",aboard+" / "+amount);
+            Gauge(x,480,b,aboard/(float)amount,mint);
+            if(contract==null)
             {
-                if(sim.dock==c.site){Inspect(c.site);good=c.good;qty=c.remaining;}else Navigate(receiver);
-            },c.taken);
+                Text(x,523,"Партия",16,dim);
+                Btn(x+b-322,503,48,"−",amount>1?()=>bookQty=amount-1:null,false,38);
+                Text(x+b-220,523,amount.ToString(),20,white,Center,88);
+                Btn(x+b-170,503,48,"+",amount<maximum?()=>bookQty=amount+1:null,false,38);
+                Btn(x+b-115,503,115,"Макс.",()=>bookQty=maximum,false,38);
+                Copy(x,564,b,"До подписания товар могут привезти другие. Контракт закрепляет цену партии и место на складе. Затраты на закупку и полёт оплачиваешь ты.",15,3);
+                Btn(x,End-102,b,"Подписать    ·    × "+amount+"    /    "+Money(payment),()=>
+                {
+                    bool ok=sim.Sign(c.site,c.good,amount,payment);
+                    Check(ok);bookTime=-1;if(ok)bookPosition=1;
+                },true);
+            }
+            else
+            {
+                Copy(x,518,b,"Продай груз в доке заказчика. Оплата по согласованной цене за фактически сданные единицы. Просрочка или отказ от начатой поставки снизят репутацию.",16,4);
+                Btn(x,End-102,b,bookCancel==keyNow?"Подтвердить отказ":"Отказаться от остатка",()=>
+                {
+                    if(bookCancel!=keyNow){bookCancel=keyNow;return;}
+                    sim.ReturnOrder(contract);bookTime=bookCancel=-1;jobIndex=0;
+                },false,39,bookCancel==keyNow?bad:dim);
+            }
+            Btn(x,End-55,b,sim.dock==c.site?"Разгрузить в доке":"Лететь к покупателю",()=>
+            {
+                if(sim.dock==c.site)SelectGood(c.site,c.good,amount);else Navigate(receiver);
+            },contract!=null);
             int row=0;
             ship.NearbyDeposits(c.good,seams);
             foreach(var f in seams)
@@ -189,7 +267,7 @@ namespace Gex
                 bool here=sim.dock==s.id;
                 Row(r,y,317,52,here,()=>
                 {
-                    if(here){Inspect(s.id);good=c.good;qty=c.remaining;}else Navigate(s);
+                    if(here)SelectGood(s.id,c.good,Mathf.Max(1,amount-aboard));else Navigate(s);
                 });
                 Text(r+9,y+15,s.name,15,white,Left,241);
                 Text(r+9,y+36,Names[s.sector]+"   ·   "+Money(sim.Ask(s,c.good)),14,dim,Left,236);

@@ -46,7 +46,7 @@ namespace Gex
             Readout.Traffic=>"ЛКМ    Выбрать корабль",
             Readout.Modules=>"ЛКМ    Переключить выбранную систему",
             Readout.Market=>"ЛКМ    Рынок     Колесо    Сменить товар",
-            Readout.Job=>"ЛКМ    Открыть заявку",
+            Readout.Job=>"ЛКМ    Спрос и контракты",
             Readout.Fuel=>"ЛКМ    Заправки и запасные канистры",
             Readout.Reserve=>"Удерживать ЛКМ    Форсаж",
             Readout.Deposit=>"ЛКМ    К жиле или добыть     Колесо    Выбрать",
@@ -112,7 +112,7 @@ namespace Gex
                 case Readout.Job:
                     game.Desk(true);
                     if(sim.charter>0)OpenCharters(sim.charter-1);
-                    else {Go(Page.Freight);passengerBoard=false;jobIndex=Mathf.Max(0,sim.jobs.FindIndex(c=>c.taken));}
+                    else {Go(Page.Freight);passengerBoard=false;FocusOrder();}
                     break;
                 case Readout.Market:
                     game.Desk(true);Inspect(game.InPort?sim.dock:ship.sector);GoodPage(entry.product,sim.cargo[entry.product]>0?2:1);break;
