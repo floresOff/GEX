@@ -116,6 +116,57 @@ public class LivingWorldTests
     }
 
     [UnityTest]
+    public IEnumerator CarryAResidentBetweenTwoCities()
+    {
+        yield return SceneManager.LoadSceneAsync(Scene);
+        yield return null;
+        var controller=Camera.main.GetComponent("SokolDemo");
+        var type=controller.GetType();
+        object Call(string method,params object[] args)=>type.GetMethod(method).Invoke(controller,args);
+        var w=(World)type.GetField("world").GetValue(controller);
+        var model=(FlightModel)type.GetField("flight").GetValue(controller);
+        void Land(int site)
+        {
+            Call("SetCourse",Destination.For(w.sites[site]),true);
+            for(int i=0;i<140 && model.mode==Guidance.Pilot;i++)Call("Fly",1f,0f,Vector3.zero);
+            Assert.AreEqual(site,w.dock,"autodock · "+w.sites[site].name);
+        }
+        var guest=w.people.First(p=>w.LookingForPassage(p) && w.Location(p)==0);
+        int start=guest.station, goal=guest.preferred;
+        Assert.IsTrue(w.AcceptCharter(guest.id));
+        Assert.IsTrue(w.OrderShip(5,Hull.Liner));
+        for(int i=0;i<600 && w.sites[5].Ordered;i++)w.Step();
+        var liner=w.ships.First(v=>v.owner==World.Player && v.hull==Hull.Liner);
+        Land(start);
+        Assert.IsTrue(guest.ship<0);
+        var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+        var ui=type.GetField("hud",flags).GetValue(controller);
+        ui.GetType().GetMethod("OpenCharters",flags).Invoke(ui,new object[]{guest.id});
+        yield return null;
+        yield return null;
+        Land(5);
+        Call("ChangeShip",liner.id);
+        Assert.AreEqual(liner.id,w.personalShip);
+        Land(start);
+        Assert.AreEqual(liner.id,guest.ship);
+        Assert.AreEqual(guest.id,liner.passenger);
+        var copy=JsonUtility.FromJson<World>(JsonUtility.ToJson(w));
+        copy.Validate();
+        Assert.AreEqual(guest.id,copy.Flagship.passenger);
+        long expected=w.Cash+w.fareHeld+w.grantHeld;
+        Land(goal);
+        Assert.AreEqual(expected,w.Cash);
+        Assert.AreEqual(goal,guest.home);
+        Assert.IsTrue(guest.followed);
+        Assert.AreEqual(1,w.ledger.charters);
+        Assert.AreEqual(0,w.charter);
+        Assert.AreEqual(-1,liner.passenger);
+        w.Validate();
+        yield return null;
+        LogAssert.NoUnexpectedReceived();
+    }
+
+    [UnityTest]
     public IEnumerator PilotFromMineToMillAndCheckAllPanels()
     {
         yield return SceneManager.LoadSceneAsync(Scene);

@@ -37,7 +37,7 @@ namespace Gex.Universe
     }
 
     public enum Activity { Idle, ToPickup, Deliver, ToField, Extract, ToBuild, Assemble, Ferry,
-        Patrol, Returning, Standby, Refitting, Wreck }
+        Patrol, Returning, Standby, Refitting, Wreck, Embark }
     [Serializable]
     public sealed class Vessel
     {
@@ -53,7 +53,8 @@ namespace Gex.Universe
         public long profit;
         public ShipPlan Plan => Plans.For(hull);
         public bool Active => task!=Activity.Wreck;
-        public string CallSign => Atlas.States[owner]+" · "+Plan.size+"-"+(id+1).ToString("000");
+        public string Serial => Plan.size+"-"+(id+1).ToString("000");
+        public string CallSign => Atlas.States[owner]+" · "+Serial;
     }
 
     public enum Profession { Local, Captain, Director, Technician, Delegate, Recruit }
@@ -65,6 +66,7 @@ namespace Gex.Universe
         public int family, kin=-1, friend=-1, trust, relation, skill, courage, empathy, ambition, fatigue, wealth;
         public int influence, jobs, lastMove, nextChoice, preferred=-1, vote, portrait;
         public bool followed;
+        public int reservation, openBoarding; // Carrier ID + 1 and time open to scheduled liners.
         public string name, memory, previous;
         public Profession job;
         public Intention plan;
@@ -108,7 +110,7 @@ namespace Gex.Universe
             processed=new long[Goods.Count], used=new long[Goods.Count], installed=new long[Goods.Count],
             construction=new long[Goods.Count], losses=new long[Goods.Count], delivered=new long[Goods.Count];
         public long money, transitPaid;
-        public int voyages, batches, commissions, launches, retirements, migrations, ballots, incidents, fulfilled, hires;
+        public int voyages, batches, commissions, launches, retirements, migrations, ballots, incidents, fulfilled, hires, charters;
     }
 
     [Serializable]
@@ -129,6 +131,7 @@ namespace Gex.Universe
         public int[] cargo=new int[Goods.Count], prices=new int[Goods.Count*Samples], ticker=new int[Goods.Count];
         public int[] delegation=new int[Atlas.Nations*3];
         public int dock=-1, personalShip, mined, extractedField=-1, aidTime, mineTime;
+        public int charter, pickupDeadline, fareHeld, grantHeld;
         public int[] locker => Flagship.fittings;
         public Accounts ledger=new Accounts();
         [NonSerialized] public string message;

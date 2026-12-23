@@ -358,7 +358,7 @@ namespace Gex
             if(Tap(Key.T))
             {
                 flight.Cancel();
-                flight.target=hud.NextLocal();
+                autoDock=-1; flight.target=hud.NextLocal();
                 Say(flight.target.Title);
             }
             if(Held(Key.Space) && !suppressFire && clock>=nextPulse)

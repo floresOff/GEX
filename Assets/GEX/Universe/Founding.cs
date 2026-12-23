@@ -101,6 +101,7 @@ namespace Gex.Universe
                 Start(Hull.Gas); Start(Hull.Liner); Start(Hull.Builder); Start(Hull.Fighter);
                 Start(s%3==0 ? Hull.Corvette : s%3==1 ? Hull.Destroyer : Hull.Carrier);
             }
+            w.OpenJourneys();
             w.CountHomes();
             w.ledger.money=w.TotalMoney();
             w.RecordPrices();
@@ -125,6 +126,9 @@ namespace Gex.Universe
                     for (int n=0;n<4;n++)
                     {
                         string given=Given[race][Roll(Given[race].Length)];
+                        int initial=Array.IndexOf(Given[race],given);
+                        for(int attempt=1;attempt<Given[race].Length && used.Contains(given+" "+surname);attempt++)
+                            given=Given[race][(initial+attempt)%Given[race].Length];
                         string name=given+" "+surname;
                         string unique=name;
                         for (int serial=2; !used.Add(unique); serial++) unique=name+" · "+serial;

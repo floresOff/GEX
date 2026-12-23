@@ -10,10 +10,14 @@ namespace Gex.Universe
             "Помочь с поставкой", "Защитить путь", "Вернуться к семье", "Найти лучшую должность",
             "Переехать", "Обеспечить поставки", "Восстановить корабль" };
         public static readonly string[] Tasks = { "Выбор рейса", "За грузом", "Доставка", "К месторождению", "Добыча",
-            "На стройку", "Монтаж", "Перевозка", "Патруль", "В порт", "В доке", "Ремонт", "Списан" };
+            "На стройку", "Монтаж", "Перевозка", "Патруль", "В порт", "В доке", "Ремонт", "Списан", "К пассажиру" };
 
         public string Description(Person p)
         {
+            if(charter==p.id+1)
+                return (p.ship<0?"Ожидает посадки · "+sites[p.station].name:"На борту · рейс в "+sites[p.preferred].name);
+            if(p.reservation>0)return "Ждёт "+ships[p.reservation-1].CallSign+" · "+sites[p.preferred].name;
+            if(p.ship<0 && p.preferred>=0)return "Ищет рейс в "+sites[p.preferred].name;
             if(p.ship>=0)
             {
                 var v=ships[p.ship];
@@ -28,7 +32,7 @@ namespace Gex.Universe
             int best=-1,score=int.MinValue;
             foreach(var p in people)
             {
-                if(p.ship>=0 || p.job!=Profession.Local || sites[p.station].sector!=sector) continue;
+                if(p.ship>=0 || p.preferred>=0 || p.job!=Profession.Local || sites[p.station].sector!=sector) continue;
                 int suitability=p.skill+(role==Profession.Captain ? p.courage :
                     role==Profession.Director ? p.ambition : role==Profession.Delegate ? p.empathy : 0);
                 if(p.fatigue>75) suitability-=30;
@@ -79,7 +83,7 @@ namespace Gex.Universe
         {
             if(who<0 || who>=people.Count || (ship<0)==(manager<0)) return Say("Выбери одно назначение");
             var p=people[who];
-            if(p.ship>=0 || p.job!=Profession.Local) return Say("Кандидат уже занят");
+            if(p.ship>=0 || p.preferred>=0 || p.job!=Profession.Local) return Say("Кандидат уже занят");
             int fee=Salary(p);
             if(fee>Cash) return Say("Не хватает на контракт");
             if(ship>=0)
@@ -97,7 +101,7 @@ namespace Gex.Universe
                 if(s.owner!=Player || s.manager>=0 || s.Building || s.sector!=Location(p)) return Say("Нужна вакансия в этом секторе");
                 Appoint(s,p);
             }
-            bank[Player]-=fee; p.wealth+=fee; p.relation+=8;
+            bank[Player]-=fee; p.wealth+=fee; p.relation=Math.Min(100,p.relation+8);
             ledger.hires++;
             News("Контракт подписан · "+p.name,Location(p),manager,who,3);
             return Say("В команде · "+p.name,true);
@@ -176,7 +180,7 @@ namespace Gex.Universe
                 }
                 if(target>=0)
                 {
-                    p.preferred=target;
+                    p.preferred=target; p.openBoarding=tick+65;
                     p.plan=people[p.kin].home==target ? Intention.Family : Intention.Travel;
                     p.Remember("Ищет рейс · "+sites[target].name);
                     return;
@@ -233,7 +237,7 @@ namespace Gex.Universe
             int value=int.MinValue;
             foreach(var p in people)
             {
-                if(p.job!=Profession.Local || p.ship>=0 || p.preferred<0 || Location(p)!=v.sector) continue;
+                if(!LookingForPassage(p) || p.openBoarding>tick || Location(p)!=v.sector) continue;
                 var town=sites[p.preferred];
                 if(!RouteAllowed(v,town.sector)) continue;
                 int score=p.ambition+100-sites[p.home].condition+pilot.empathy*(p.plan==Intention.Family ? 1 : 0);
@@ -245,11 +249,21 @@ namespace Gex.Universe
                 v.task=Activity.Returning; pilot.plan=Intention.Travel;
                 return true;
             }
-            v.passenger=passenger.id; v.goal=passenger.preferred;
-            v.task=Activity.Ferry; pilot.plan=Intention.Aid;
-            passenger.ship=v.id; passenger.station=-1;
-            passenger.Remember("На борту · "+v.CallSign);
+            v.passenger=passenger.id; v.pickup=passenger.station; v.goal=passenger.preferred;
+            v.task=Activity.Embark; pilot.plan=Intention.Aid;
+            passenger.reservation=v.id+1;
+            passenger.Remember("Ожидает посадки · "+v.CallSign);
             return true;
+        }
+
+        void Embark(Vessel v)
+        {
+            var p=people[v.passenger];
+            p.reservation=0;
+            p.ship=v.id;p.station=-1;
+            v.task=Activity.Ferry;
+            v.pickup=-1;v.wait=2;
+            p.Remember("На борту · "+v.CallSign);
         }
 
         void Arrive(Vessel v)

@@ -19,6 +19,48 @@ static class Scenarios
         Check(w.Dock(station.id),w.message);
     }
 
+    static void CheckPassages()
+    {
+        var world=World.Found();
+        var client=world.people.First(p=>world.LookingForPassage(p) && world.Location(p)==0);
+        int start=client.station, goal=client.preferred, purse=client.wealth;
+        long baseline=world.TotalMoney();
+        Visit(world,world.sites[start]);
+        Check(world.AcceptCharter(client.id) && !world.AcceptCharter(client.id) && client.ship<0,"fighter cannot carry a passenger");
+        Check(!world.LookingForPassage(client) && world.TotalMoney()==baseline,"exclusive booking with fare in escrow");
+        world.Validate();
+        Check(world.CancelCharter() && client.wealth==purse && world.LookingForPassage(client),"return travel funds");
+        Check(world.AcceptCharter(client.id),"rebook after cancellation");
+        var port=world.sites[5];
+        Check(world.OrderShip(port.id,Hull.Liner),world.message);
+        for(int i=0;i<600 && port.Ordered;i++)world.Step();
+        var liner=world.ships.Find(v=>v.owner==World.Player && v.hull==Hull.Liner);
+        Check(liner!=null && client.ship<0 && client.station==start && client.preferred==goal,"passenger actually waits for new liner");
+        Visit(world,port);
+        Check(world.TakeHelm(liner.id),"board liner");
+        world.Validate();
+        Visit(world,world.sites[start]);
+        Check(client.ship==liner.id && client.station<0 && liner.passenger==client.id && !world.CancelCharter(),"board in person");
+        int fee=world.fareHeld+world.grantHeld, id=client.id;
+        world=JsonSerializer.Deserialize<World>(JsonSerializer.Serialize(world,Fields),Fields);
+        world.Validate();
+        world.Advance(2*World.Day);
+        Check(world.charter==id+1 && world.Flagship.passenger==id,"passage has no deadline after pickup");
+        long cash=world.Cash;
+        Visit(world,world.sites[goal]);
+        Visit(world,world.sites[goal]);
+        Check(world.ledger.charters==1 && world.charter==0 && world.Cash==cash+fee &&
+            world.people[id].home==goal && world.people[id].followed && world.Flagship.passenger<0,"pay once on arrival");
+        Check(world.TotalMoney()==baseline,"travel conserves money");
+        world.Validate();
+        var late=World.Found(90);
+        var guest=late.people.First(late.LookingForPassage);
+        Check(late.AcceptCharter(guest.id),"book late voyage");
+        late.Advance(2*World.Day);
+        Check(late.charter==0 && guest.relation<0 && late.ledger.migrations>0 && late.LookingForPassage(guest),"expiry or regular scheduled liners");
+        late.Validate();
+    }
+
     public static void CheckAll()
     {
         for(int p=0;p<Atlas.Count;p++)
@@ -35,6 +77,7 @@ static class Scenarios
             }
         for(int g=0;g<Count;g++)
             Check(Raw(g) || Plans.Source(g)>=0,"source "+Name[g]);
+        CheckPassages();
         var w=World.Found();
         w.Validate();
         Check(w.Flagship.fittings[Gun]==2 && w.Flagship.fittings[Engine]==2 && w.Flagship.fittings[Shield]==1,"Sokol");
@@ -125,6 +168,6 @@ static class Scenarios
         bool rejected=false;
         try { restored.Validate(); } catch(InvalidOperationException) { rejected=true; }
         Check(rejected,"reject invented cargo");
-        Console.WriteLine("OK chart, sourcing, contracts, trade, mining, module capacity, colony, crew, diplomacy, save/resume");
+        Console.WriteLine("OK chart, sourcing, contracts, trade, mining, module capacity, colony, crew, diplomacy, passenger escrow, save/resume");
     }
 }

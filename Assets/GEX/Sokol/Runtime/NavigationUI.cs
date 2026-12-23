@@ -131,7 +131,7 @@ namespace Gex
             _=>ship.assist?"СТАБИЛИЗАЦИЯ":"ДРЕЙФ"};
         void Pick(Destination choice,bool go)
         {
-            ship.target=choice;
+            game.autoDock=-1; ship.target=choice;
             if(ship.mode==Guidance.Pilot)ship.Cancel();
             if(go)game.SetCourse(choice);
         }
@@ -360,6 +360,7 @@ namespace Gex
             Box(25,23,290,74,Fade(ink,.86f));Box(25,23,4,74,Colors[ship.sector]);
             Text(44,45,"ПЕРЕСЕЧЕНИЕ    /    "+Code(ship.sector),14,dim);
             Text(44,75,Names[ship.sector].ToUpperInvariant(),24,white);
+            Cockpit();
             WorldHud();
             Box(w-472,20,126,42,QuickMap()?Fade(cyan,.25f):Fade(ink,.9f));
             Text(w-409,42,"M    КАРТА",16,cyan,TextAnchor.MiddleCenter);

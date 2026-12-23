@@ -169,6 +169,12 @@ namespace Gex
             Gauge(x,353,b,v.health/100f,mint);
             if(helm)
             {
+                if(sim.charter>0)
+                {
+                    var traveller=sim.people[sim.charter-1];
+                    Btn(x+b*.5f,377,b*.5f,(traveller.ship<0?"Забрать  ·  ":"На борту  ·  ")+traveller.name,
+                        ()=>OpenCharters(traveller.id),false,35,amber,15);
+                }
                 Text(x,395,"ТРЮМ     "+(sim.Capacity-sim.Room)+" / "+sim.Capacity+" м³",16,cyan);
                 products.Clear();
                 for(int g=0;g<Goods.Count;g++)if(sim.cargo[g]>0)products.Add(g);
@@ -184,7 +190,7 @@ namespace Gex
             }
             else
             {
-                int target=v.task==Activity.ToPickup?v.pickup:v.goal;
+                int target=v.task==Activity.ToPickup || v.task==Activity.Embark?v.pickup:v.goal;
                 PairLine(x,393,b,"Роль",Duties[(int)v.Plan.duty]);
                 PairLine(x,426,b,"Курс",v.task==Activity.ToField?"Месторождение":target<0?"—":sim.sites[target].name);
                 PairLine(x,459,b,"Груз",v.goods<0?"—":Goods.Name[v.goods]+"   "+v.load+"/"+v.quantity);
@@ -211,7 +217,7 @@ namespace Gex
             {
                 Head(r,181,"Приказы",317);
                 Text(r,231,"Район работы",16,white);
-                Sectors(r,258,317,id=>{sector=id;Check(sim.Assign(v.id,v.hold,id,v.restrictGood));});
+                Sectors(r,258,317,id=>Check(sim.Assign(v.id,v.hold,id,v.restrictGood)),v.restrictSector);
                 Btn(r,417,317,"Все секторы",()=>Check(sim.Assign(v.id,v.hold,-1,v.restrictGood)),v.restrictSector<0);
                 PairLine(r,486,317,"Район",v.restrictSector<0?"Любой":Names[v.restrictSector]);
                 if(v.Plan.duty==Duty.Trade || v.Plan.duty==Duty.Ore || v.Plan.duty==Duty.Gas)

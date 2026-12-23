@@ -212,7 +212,7 @@ namespace Gex.Universe
             if(Flagship.sector!=s.sector || (Flagship.pos-s.pos).Length>330) return Say("Подлети к станции на 330 м");
             if(dock>=0 && dock!=id) return Say("Сначала покинь текущий док");
             dock=id; Flagship.dock=id;
-            return Say("Стыковка · "+s.name,true);
+            return Say("Стыковка · "+s.name+CharterDock(),true);
         }
         public void Undock() { dock=-1; Flagship.dock=-1; }
     }

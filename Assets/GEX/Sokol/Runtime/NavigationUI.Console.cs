@@ -60,7 +60,7 @@ namespace Gex
         }
         public void ResetDesk()
         {
-            localVersion=-1; ResetLookup();
+            localVersion=-1; ResetLookup(); passengerBoard=false; client=-1;
             clicks.Clear();wheels.Clear(); Array.Clear(scroll,0,scroll.Length);
             sector=ship.sector; selected=sector; page=Page.Overview;
             person=vessel=jobIndex=pair=0; yard=1; crewShip=crewSite=-1;
@@ -198,13 +198,13 @@ namespace Gex
             Btn(x+width-50,bottom,47,"›",start>=max?null:()=>scroll[slot]=Math.Min(max,start+shown),false,30,cyan,21);
         }
 
-        void Sectors(float x,float y,float width,Action<int> choose)
+        void Sectors(float x,float y,float width,Action<int> choose,int? active=null)
         {
             for(int i=0;i<Size;i++)
             {
                 int index=i;
                 float col=(i%2)*(width*.5f+2), top=y+(i/2)*37;
-                Btn(x+col,top,width*.5f-3,Names[i],()=>choose(index),i==sector,33,Colors[i],15);
+                Btn(x+col,top,width*.5f-3,Names[i],()=>choose(index),i==(active??sector),33,Colors[i],15);
             }
         }
         void Emblem(float x,float y,Color color)
@@ -224,7 +224,7 @@ namespace Gex
             Box(0,0,w,78,paper);
             Emblem(47,39,cyan);
             Text(87,30,"ПЕРЕСЕЧЕНИЕ",20,white);
-            Text(87,55,Names[ship.sector].ToUpperInvariant()+"   /   "+game.CraftName.ToUpperInvariant(),14,dim,Left,300);
+            Text(87,55,Names[ship.sector].ToUpperInvariant()+"   /   "+(game.IsSokol?"СОКОЛ":sim.Flagship.Serial),14,dim,Left,211);
             Text(389,40,"День "+sim.Date+"    "+sim.TimeOfDay,18,white);
             int[] rates={0,1,5,20};
             for(int i=0;i<rates.Length;i++)

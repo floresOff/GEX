@@ -40,7 +40,9 @@ namespace Gex
             Btn(x+b-158,412,158,p.followed?"В избранном":"Отметить",()=>p.followed=!p.followed,p.followed,34,amber,15);
             Text(x,454,Sim.Motives[(int)p.plan],20,cyan,Left,b-152);
             Text(x,485,sim.Description(p),16,white,Left,b);
-            if(p.ship>=0)Btn(x,510,b,"Показать корабль",()=>VesselPage(p.ship));
+            if(sim.LookingForPassage(p) || sim.charter==p.id+1)
+                Btn(x,510,b,"Пассажирский рейс",()=>OpenCharters(p.id),true);
+            else if(p.ship>=0)Btn(x,510,b,"Показать корабль",()=>VesselPage(p.ship));
             else Btn(x,510,b,"Открыть станцию",()=>Inspect(p.station));
             Head(x,587,"Память",b);
             Copy(x,638,b,p.memory,16,2,white);
@@ -62,7 +64,7 @@ namespace Gex
             if(hire)
             {
                 Text(r,627,crewSite>=0?"Вакансия управляющего":"Вакансия капитана",16,dim,Left,314);
-                bool ok=p.ship<0 && p.job==Profession.Local && sim.Location(p)==sector;
+                bool ok=p.ship<0 && p.preferred<0 && p.job==Profession.Local && sim.Location(p)==sector;
                 Btn(r,End-60,317,"Нанять   −"+Money(sim.Salary(p)),!ok?null:()=>
                 {
                     int target=crewShip,place=crewSite;

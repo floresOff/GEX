@@ -27,7 +27,7 @@ namespace Gex.Universe
             {
                 var field=fields[v.field]; sector=field.sector; return field.pos;
             }
-            int destination=v.task==Activity.ToPickup ? v.pickup : v.goal;
+            int destination=v.task==Activity.ToPickup || v.task==Activity.Embark ? v.pickup : v.goal;
             if(destination<0) { sector=v.sector; return v.pos; }
             var site=sites[destination]; sector=site.sector;
             return Berth(v,site);
@@ -232,13 +232,14 @@ namespace Gex.Universe
                 case Activity.Assemble: return;
             }
             if(!Move(v,p)) return;
-            v.dock=v.task==Activity.ToPickup ? v.pickup : v.goal;
+            v.dock=v.task==Activity.ToPickup || v.task==Activity.Embark ? v.pickup : v.goal;
             switch(v.task)
             {
                 case Activity.ToPickup: Collect(v); break;
                 case Activity.ToField: v.dock=-1; v.task=Activity.Extract; break;
                 case Activity.Deliver: Unload(v); break;
                 case Activity.ToBuild: v.task=Activity.Assemble; break;
+                case Activity.Embark: Embark(v); break;
                 case Activity.Ferry: Arrive(v); break;
                 case Activity.Patrol:
                     int strength=3+v.fittings[Gun]+v.fittings[Turret]+p.skill/20;
@@ -293,6 +294,7 @@ namespace Gex.Universe
         public bool TakeHelm(int id)
         {
             if(dock<0 || id<0 || id>=ships.Count || id==personalShip) return Say("Нужен общий док");
+            if(Flagship.passenger>=0)return Say("Сначала доставь пассажира в город назначения");
             var next=ships[id];
             if(next.owner!=Player || next.dock!=dock || !next.Active ||
                 (next.task!=Activity.Standby && next.task!=Activity.Idle)) return Say("Оба корабля должны стоять у одного причала");
@@ -312,7 +314,8 @@ namespace Gex.Universe
             next.task=Activity.Idle; next.hold=true;
             next.pos=next.last=playerPosition;
             personalShip=id;
-            return Say("Управление принято · "+next.Plan.name,true);
+            if(charter>0)people[charter-1].reservation=id+1;
+            return Say("Управление принято · "+next.Plan.name+CharterDock(),true);
         }
     }
 }

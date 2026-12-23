@@ -31,6 +31,7 @@ namespace Gex.Universe
             Society();
             foreach(var s in sites) Industry(s);
             Requests();
+            if(charter>0 && tick>=pickupDeadline && Flagship.passenger<0) CancelCharter(true);
             // Vary first mover fairly. A vessel created above gets the same saved ID on every run.
             int first=tick%ships.Count;
             for(int i=0;i<ships.Count;i++) Fleet(ships[(first+i)%ships.Count]);
@@ -40,7 +41,7 @@ namespace Gex.Universe
 
         public long TotalMoney()
         {
-            long sum=0;
+            long sum=fareHeld;
             foreach(long cash in bank) sum+=cash;
             foreach(var p in people) sum+=p.wealth;
             return sum;
@@ -89,11 +90,27 @@ namespace Gex.Universe
                 Require(p.ship<0 ? p.station>=0 && p.station<sites.Count :
                     p.station<0 && (ships[p.ship].captain==p.id || ships[p.ship].passenger==p.id),"resident location");
                 Require(people[p.kin].family==p.family && p.kin!=p.id,"household");
+                if(p.reservation>0)
+                {
+                    int carrier=p.reservation-1;
+                    Require(p.ship<0 && p.preferred>=0 && (carrier==personalShip?charter==p.id+1:
+                        ships[carrier].task==Activity.Embark && ships[carrier].passenger==p.id),"boarding pass");
+                }
                 if(p.job==Profession.Director) Require(sites[p.post].manager==p.id,"manager");
                 if(p.job==Profession.Captain) Require(p.ship>=0 && ships[p.ship].captain==p.id,"captain");
             }
             foreach(var t in treaties)
                 Require(t.value>=-100 && t.value<=100 && Pair(t.a,t.b)==t && Pair(t.b,t.a)==t,"treaty");
+            Require(charter>=0 && charter<=people.Count && fareHeld>=0 && grantHeld>=0,"charter account");
+            if(charter>0)
+            {
+                var client=people[charter-1];
+                Require(client.job==Profession.Local && client.preferred>=0 && sites[client.preferred].kind==Site.City,"passenger destination");
+                Require(client.ship<0 ? client.reservation==personalShip+1 && Flagship.passenger<0 :
+                    client.ship==personalShip && Flagship.passenger==client.id && Flagship.hull==Hull.Liner,"passenger status");
+                due[sites[client.preferred].owner]+=grantHeld;
+            }
+            else Require(fareHeld==0 && grantHeld==0 && Flagship.passenger<0,"orphan charter");
             foreach(var c in jobs)
             {
                 Require(c.remaining>0 && c.remaining<=c.quantity && c.bonus>=0,"contract");
@@ -105,7 +122,13 @@ namespace Gex.Universe
                     (uint)v.hull<Plans.Ships.Length && v.owner>=0 && v.owner<=Player,"vessel");
                 Require(v.rendezvous>=0 && v.rendezvous<=sites.Count && (v.rendezvous==0 || (v.owner==Player && v.hold && v.captain>=0)),"return order");
                 if(v.captain>=0) Require(people[v.captain].ship==v.id,"duplicate captain");
-                if(v.passenger>=0) Require(people[v.passenger].ship==v.id && v.task==Activity.Ferry,"passenger");
+                if(v.passenger>=0)
+                {
+                    var traveller=people[v.passenger];
+                    Require(v.hull==Hull.Liner && (v.task==Activity.Embark?
+                        traveller.reservation==v.id+1 && traveller.station==v.pickup && traveller.ship<0:
+                        traveller.ship==v.id && (v.task==Activity.Ferry || (v.id==personalShip && charter==traveller.id+1))),"passenger");
+                }
                 foreach(int module in v.fittings) Require(module>=0,"negative fittings");
                 if(v.goods<0) { Require(v.load==0 && v.quantity==0,"orphan cargo"); continue; }
                 Require(v.quantity*Size[v.goods]<=v.Plan.space && v.quantity>0,"overload");

@@ -134,8 +134,11 @@ namespace Gex
 
         void JobsBoard()
         {
-            Head(40,181,"Доставка",278,sim.jobs.Count+" заявок");
-            ListArea(0,30,219,299,End-234,64,sim.jobs.Count,(i,y)=>
+            Head(40,181,"Заявки",278,passengerBoard?"Рейсы":sim.jobs.Count+" груз.");
+            Btn(34,215,140,"Грузы",()=>{passengerBoard=false;scroll[0]=0;},!passengerBoard,35);
+            Btn(180,215,143,"Пассажиры",()=>OpenCharters(sim.charter-1),passengerBoard,35);
+            if(passengerBoard){Passages();return;}
+            ListArea(0,30,260,299,End-275,64,sim.jobs.Count,(i,y)=>
             {
                 var job=sim.jobs[i]; var dest=sim.sites[job.site];
                 Row(30,y,299,64,i==jobIndex,()=>jobIndex=i,job.taken?mint:cyan);

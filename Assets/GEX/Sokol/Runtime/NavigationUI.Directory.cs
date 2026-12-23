@@ -75,7 +75,7 @@ namespace Gex
             foreach(var resident in sim.people)
             {
                 if((personMode==1 || personMode==2) && sim.Location(resident)!=sector)continue;
-                if(personMode==2 && (resident.ship>=0 || resident.job!=Profession.Local))continue;
+                if(personMode==2 && (resident.ship>=0 || resident.preferred>=0 || resident.job!=Profession.Local))continue;
                 if(personMode==3 && !resident.followed && resident.relation==0)continue;
                 if(term.Length>0 && (number?resident.id+1!=id:resident.name.IndexOf(term,StringComparison.OrdinalIgnoreCase)<0))continue;
                 roster.Add(resident);
