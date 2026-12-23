@@ -141,16 +141,16 @@ namespace Gex
                 {
                     var v=nearby[i];if(v==null) continue;
                     if(!v.Active || v.dock>=0 || v.sector!=ship.sector){nearby[i]=null;continue;}
-                    proximity[i]=(Vector3.Lerp(v.last.Vector(),v.pos.Vector(),game.fraction)-ship.position).magnitude;
+                    proximity[i]=(v.Sample(game.fraction).Vector()-ship.position).magnitude;
                 }
                 return;
             }
             holdingContactList=pinned;
             for(int i=0;i<3;i++){nearby[i]=null;proximity[i]=float.MaxValue;}
-            foreach(var v in sim.ships)
+            foreach(var v in sim.ActiveShips)
             {
                 if(v.id==sim.personalShip || v.sector!=ship.sector || !v.Active || v.dock>=0)continue;
-                var p=Vector3.Lerp(v.last.Vector(),v.pos.Vector(),game.fraction);
+                var p=v.Sample(game.fraction).Vector();
                 float d=(p-ship.position).magnitude;
                 for(int i=0;i<3;i++)
                 {
@@ -268,9 +268,9 @@ namespace Gex
                 foreach(var s in sim.LocalStations(ship.sector))
                     Echo(s.pos.Vector(),s.owner==Atlas.Player?mint:dim,s.id,true);
             if(entry.contacts!=1)
-                foreach(var v in sim.ships)
+                foreach(var v in sim.ActiveShips)
                     if(v.Active && v.id!=sim.personalShip && v.sector==ship.sector && v.dock<0)
-                        Echo(Vector3.Lerp(v.last.Vector(),v.pos.Vector(),game.fraction),v.owner==Atlas.Player?mint:tone,v.id,false);
+                        Echo(v.Sample(game.fraction).Vector(),v.owner==Atlas.Player?mint:tone,v.id,false);
             if(paint)
             {
                 Echo(ship.mode==Guidance.Highway?Gate(ship.sector,ship.RingExit):ship.Waypoint,amber,-1,false,true);

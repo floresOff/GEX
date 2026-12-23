@@ -67,7 +67,7 @@ namespace Gex
                 }
             }
             Text(x,End-38,"Нажми на материал, чтобы найти его поставщиков.",15,dim,Left,b);
-            Head(r,181,"Орбита",317,Atlas.States[Atlas.Rulers[sector]]);
+            Head(r,181,"Орбита",317,Atlas.States[sim.rulers[sector]]);
             Sectors(r,221,317,id=>{sector=id;plot=0;});
             Text(r,402,"УЧАСТОК   /   "+Names[sector].ToUpperInvariant(),14,dim,Left,317);
             for(int i=0;i<6;i++)
@@ -92,7 +92,7 @@ namespace Gex
             else
             {
                 Copy(r,508,318,"Резерв на материалы "+Money(budget-spec.fee)+". После сдачи станции остаток снова доступен. Строитель прилетит сам.",16,5);
-                bool allowed=sim.Allowed(Atlas.Rulers[sector],Atlas.Player,Goods.Kit);
+                bool allowed=sim.Allowed(sim.rulers[sector],Atlas.Player,Goods.Kit);
                 Btn(r,End-106,317,"Осмотреть участок",()=>game.SetCourse(new Destination(sector,Landmark.Point,Atlas.Plot(sector,plot).Vector())));
                 Btn(r,End-56,317,allowed?"Начать   −"+Money(spec.fee):"Нет доступа",
                     allowed && sim.Cash>=budget?()=>Check(sim.Build(sector,plot,plan)):null,true);
@@ -118,9 +118,9 @@ namespace Gex
             Text(x+b-8,276,"В ПУТИ",14,dim,RightAlign);
             Materials(x,293,b,spec.parts,s);
             int price=sim.PriceOf(s,order);
-            PairLine(x,End-91,b,"Стоимость сборки",price==0?"Свой стапель":Money(price),mint);
+            PairLine(x,End-91,b,price==0?"Стоимость сборки":"Заказ с пошлиной "+sim.Tariff(s.owner,Atlas.Player)+"%",price==0?"Свой стапель":Money(price),mint);
             Btn(x,End-59,b,s.Ordered?"Стапель занят":"Разместить заказ",
-                !s.Ordered && !s.paused && price<=sim.Cash?()=>Check(sim.OrderShip(s.id,order)):null,true);
+                !s.Ordered && !s.paused && price<=sim.Cash?()=>Check(sim.OrderShip(s.id,order,price)):null,true);
             Head(r,181,"Верфь",317);
             stations.Clear();
             foreach(var site in sim.sites)if(site.kind==Site.Yard && !site.Building)stations.Add(site);
@@ -138,7 +138,12 @@ namespace Gex
                 if(s.orderLeft>0)Gauge(r,569,317,1-s.orderLeft/(float)Plans.For(s.order).seconds,mint);
                 Btn(r,End-106,317,"Показать текущий заказ",()=>order=s.order);
             }
-            else Copy(r,505,317,"Когда всё будет на складе, начнётся сборка. Ищи готовое судно в разделе «Флот». Капитан нанимается отдельно.",16,5);
+            else
+            {
+                PairLine(r,505,317,"Комплектующие",Money(sim.EquipmentCost(s,order)));
+                if(price>0)PairLine(r,537,317,"Работа верфи",Money(spec.price*2/7));
+                Copy(r,579,317,"Стоимость зависит от рынка и запасов. Сборка начнётся после доставки всех деталей.",15,4);
+            }
             Btn(r,End-56,317,"Товары верфи",()=>Inspect(s.id));
         }
 
@@ -147,22 +152,10 @@ namespace Gex
         {
             float x=X+20,b=Mid-40,r=Right+20;
             Head(40,181,fleetMode==0 && sim.pilot!=null?sim.pilot.company:"Корабли",278);
-            Btn(39,218,132,"Мои",()=>{fleetMode=0;vessel=sim.personalShip;scroll[0]=0;},fleetMode==0,34);
-            Btn(176,218,143,"В секторе",()=>{fleetMode=1;sector=ship.sector;scroll[0]=0;},fleetMode==1,34);
-            fleet.Clear();
-            foreach(var craft in sim.ships)
-                if(craft.Active && (fleetMode==0?craft.owner==Atlas.Player:craft.sector==sector))fleet.Add(craft);
-            ListArea(0,30,268,298,End-284,57,fleet.Count,(i,y)=>
-            {
-                var craft=fleet[i];
-                Row(30,y,298,57,vessel==craft.id,()=>{vessel=craft.id;shipPage=0;scroll[1]=0;});
-                Text(44,y+18,craft.CallSign,16,white,Left,171);
-                Text(312,y+18,craft.id==sim.personalShip?"Пилот":Names[craft.sector],14,dim,RightAlign,140);
-                Text(44,y+41,craft.Plan.name,15,craft.owner==Atlas.Player?mint:dim,Left,269);
-            });
+            if(!FlightList())return;
             var v=sim.ships[vessel]; bool own=v.owner==Atlas.Player,helm=v.id==sim.personalShip;
             Head(x,181,helm?game.CraftName:v.Plan.name,b,v.CallSign,mint);
-            PairLine(x,230,b,"Местоположение",Names[v.sector],Colors[v.sector]);
+            PairLine(x,230,b,"Местоположение",Names[v.sector],Civic(v.sector));
             PairLine(x,263,b,"Задача",helm?"Вы у штурвала":Sim.Tasks[(int)v.task]);
             PairLine(x,296,b,"Капитан",helm?(sim.pilot?.name??"Вы"):v.captain<0?"Вакансия":sim.people[v.captain].name);
             PairLine(x,329,b,"Состояние корпуса",v.health+"%",v.health>55?mint:amber);
@@ -192,7 +185,9 @@ namespace Gex
             {
                 int target=v.task==Activity.ToPickup || v.task==Activity.Embark?v.pickup:v.goal;
                 PairLine(x,393,b,"Роль",Duties[(int)v.Plan.duty]);
-                PairLine(x,426,b,"Курс",v.task==Activity.ToField?"Месторождение":target<0?"—":sim.sites[target].name);
+                PairLine(x,426,b,"Курс",v.task==Activity.ToField || v.task==Activity.Extract?"Месторождение":
+                    v.task==Activity.Scout?sim.bands[v.prospect].Name:
+                    v.escorted!=0?sim.ships[v.escorted-1].CallSign:target<0?"—":sim.sites[target].name);
                 PairLine(x,459,b,"Груз",v.goods<0?"—":Goods.Name[v.goods]+"   "+v.load+"/"+v.quantity);
                 PairLine(x,492,b,"Рейсов",v.trips.ToString());
                 PairLine(x,525,b,"Доход корабля",Money(v.profit),v.profit>=0?mint:bad);
@@ -203,6 +198,7 @@ namespace Gex
                 if(v.captain>=0)Btn(x,End-106,b*.49f,"Профиль капитана",()=>Profile(v.captain));
                 else if(own && v.Active)Btn(x,End-106,b*.49f,"Нанять капитана",()=>Recruit(v.id,-1),true);
                 Btn(x+b*.51f,End-106,b*.49f,"Перехватить курс",v.Active?()=>game.SetCourse(Destination.For(v)):null);
+                if(!own)Btn(x,End-56,b,"Показать маршрут на карте",v.Active?()=>ShowPlan(v):null);
                 if(own)
                 {
                     bool here=game.InPort && v.dock==sim.dock && (v.task==Activity.Standby || v.task==Activity.Idle);
@@ -213,9 +209,11 @@ namespace Gex
                     },here);
                 }
             }
+            if(!helm && (!own && shipPage==0 || own && shipPage==1)) {FlightCard(v,r);return;}
             if(!helm && own)
             {
                 Head(r,181,"Приказы",317);
+                Btn(r+207,161,110,"Маршрут",()=>shipPage=1,false,35,cyan,14);
                 Text(r,231,"Район работы",16,white);
                 Sectors(r,258,317,id=>Check(sim.Assign(v.id,v.hold,id,v.restrictGood)),v.restrictSector);
                 Btn(r,417,317,"Все секторы",()=>Check(sim.Assign(v.id,v.hold,-1,v.restrictGood)),v.restrictSector<0);
@@ -243,6 +241,7 @@ namespace Gex
                 return;
             }
             Head(r,181,"Оснащение",317);
+            if(!helm)Btn(r+207,161,110,"Маршрут",()=>shipPage=0,false,35,cyan,14);
             for(int i=Goods.Engine;i<=Goods.Probe;i++)
             {
                 int item=i,installed=v.fittings[i];

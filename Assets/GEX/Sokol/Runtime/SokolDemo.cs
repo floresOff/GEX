@@ -225,6 +225,7 @@ namespace Gex
         }
         public void Map(bool open)
         {
+            hud?.EndRoutePreview();
             mapOpen=open;
             if(open){Desk(false);SetMouse(false);help=false;}
             else waitForRelease=true;
@@ -271,7 +272,7 @@ namespace Gex
         {
             try
             {
-                if(!atAcademy)Economy(Mathf.Min(Time.deltaTime,.25f));
+                if(!atAcademy && !hud.ArchiveVisible)Economy(Mathf.Min(Time.deltaTime,.25f));
                 ReadControls();
             }
             finally {presses.Clear();hud?.RefreshPanel();}
@@ -282,6 +283,13 @@ namespace Gex
             bool Held(Key key)=>k!=null && k[key].isPressed;
             bool Tap(Key key)=>presses.Contains(key) || (k!=null && k[key].wasPressedThisFrame);
             float Axis(Key plus,Key minus)=>(Held(plus)?1:0)-(Held(minus)?1:0);
+            if(hud.ArchiveVisible)
+            {
+                if(Tap(Key.Escape))hud.CloseArchive();
+                else if(Tap(Key.F12))Photograph();
+                else hud.InputDesk();
+                return;
+            }
             if(atAcademy)
             {
                 if(Tap(Key.F12) || (m!=null && m.leftButton.wasPressedThisFrame && hud.QuickPhoto()))Photograph();

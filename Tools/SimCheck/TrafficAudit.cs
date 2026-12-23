@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Gex.Universe;
 
-// Integrate the same linearly interpolated centre paths as the player sees.
+// Check the same straight and curved paths that the player sees.
 // A clearance breach counts a pair of craft in a single one-second interval,
 // not a confirmed physical impact or a unique accident.
 static class TrafficAudit
@@ -13,6 +13,25 @@ static class TrafficAudit
     {
         float t=Math.Clamp(-Place.Dot(offset,motion)/Math.Max(.000001f,D2(motion)),0,1);
         return D2(offset+motion*t);
+    }
+
+    static bool Close(Vessel v,Vessel other,Place station,float gap)
+    {
+        if(v.sweep==0 && (other==null || other.sweep==0))
+        {
+            var offset=v.last-(other?.last??station);
+            var motion=v.pos-v.last-(other==null?default:other.pos-other.last);
+            return Closest(offset,motion)<gap*gap;
+        }
+        var a=v.last-(other?.last??station);
+        for(int i=1;i<=12;i++)
+        {
+            float t=i/12f;
+            var b=v.Sample(t)-(other?.Sample(t)??station);
+            if(Closest(a,b-a)<gap*gap)return true;
+            a=b;
+        }
+        return false;
     }
 
     public static void Run(int steps,int seed)
@@ -29,7 +48,7 @@ static class TrafficAudit
             world.Step();
             if(t%100==0)world.Validate();
             foreach(var list in local)list.Clear();
-            foreach(var v in world.ships)
+            foreach(var v in world.ActiveShips)
             {
                 if(!v.Active || v.id==world.personalShip)continue;
                 all++;
@@ -60,7 +79,7 @@ static class TrafficAudit
                     foreach(var s in world.LocalStations(v.sector))
                     {
                         float clearance=(s.id<Atlas.Count?150:96)+Extent(v);
-                        if(Closest(v.last-s.pos,delta)<clearance*clearance)fixedNear++;
+                        if(D2(v.last-s.pos)<1400*1400 && Close(v,null,s.pos,clearance))fixedNear++;
                     }
                 }
                 foreach(var other in local[v.sector])
@@ -68,8 +87,9 @@ static class TrafficAudit
                     float gap=Extent(v)+Extent(other);
                     var diff=other.pos-other.last;
                     var origin=v.last-other.last;
-                    if(D2(origin)>700*700)continue;
-                    if(Closest(origin,delta-diff)>=gap*gap)continue;
+                    float bound=v.sweep!=0 || other.sweep!=0?1800:950;
+                    if(D2(origin)>bound*bound)continue;
+                    if(!Close(v,other,default,gap))continue;
                     if(!fly && D2(diff)<1){anchored++;continue;}
                     near++;
                     if(Place.Dot(delta.Unit,diff.Unit)<-.75f)headOn++;
@@ -83,6 +103,7 @@ static class TrafficAudit
         Console.WriteLine($"seed={seed} t={steps} fleetSeconds={all} moving={moving} idleNoWork={idle} arrivals={world.ledger.voyages} launches={world.ledger.launches}");
         var stats=world.ledger;
         Console.WriteLine($"plans={stats.plotted} detours={stats.detours} risks={stats.risks} recalculated={stats.recharted} hostile={stats.hostileRuns} forward={stats.railForward} back={stats.railBack} leave={stats.railFallback}");
+        Console.WriteLine($"guards requested={stats.guardRequests} formed={stats.convoys} allied={stats.alliedGuards} hops={stats.escortedHops} highway={stats.convoyRails} saved={stats.defended} completed={stats.guardsReturned} aborted={stats.failedLinks}");
         Console.WriteLine($"sidesteps={world.ledger.sidesteps} yields={world.ledger.yields} gateHolds={world.ledger.gateHolds}");
         Console.WriteLine($"clearance moving={near} headOn={headOn} gate={closeGate} idlePairs={anchored} stations={fixedNear}");
         Console.WriteLine($"legs={legs} over240={stuck} longest={maxLeg} departingEmpty={empty} embark={fares} routes={routes} externalLoss={loss} subsidized={discount}");

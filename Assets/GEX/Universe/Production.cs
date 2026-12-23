@@ -46,6 +46,7 @@ namespace Gex.Universe
             if(s.paused) return 0;
             int speed=75+Math.Min(3,s.workers)*6+(s.manager<0 ? 0 : people[s.manager].skill/4);
             if(s.kind==Site.Solar) speed=speed*sunlight[s.sector]/100;
+            if(Front(s.sector)!=null)speed=speed*68/100;
             if(storm==s.sector) speed=speed*(s.kind==Site.Solar ? 23 : 67)/100;
             return speed;
         }
@@ -85,6 +86,7 @@ namespace Gex.Universe
             int need=1+city.homeCount/43, missed=-1, penalty=0;
             if(city.sector==surge) need+=3;
             if(city.sector==storm) need++;
+            if(Front(city.sector)!=null)need+=2;
             void Use(int g,int n,int severity)
             {
                 int got=Math.Min(city.Free(g),n);
@@ -98,6 +100,12 @@ namespace Gex.Universe
             if(shift%2==0) Use(Medicine,1+city.homeCount/95,5);
             if(shift%4==0) { Use(Metal,2,2); Use(Logic,1,1); }
             if(shift%7==0) Use(Kit,1,2);
+            if(!Mobilized(city))
+            {
+                // Honour cargo already promised while military reserves run down.
+                city.target[Metal]=Math.Max(18,city.stock[Metal]+city.incoming[Metal]);
+                city.target[Missile]=city.stock[Missile]+city.incoming[Missile];
+            }
             int cover=(Percent(city.stock[Food],city.target[Food])+Percent(city.stock[Water],city.target[Water])
                 +Percent(city.stock[Medicine],city.target[Medicine])+Percent(city.stock[Cell],city.target[Cell]))/4;
             int comfort=Clamp(42+cover*3/5-city.homeCount/14-(city.sector==storm ? 14 : 0),15,100);
@@ -107,8 +115,28 @@ namespace Gex.Universe
                 News(city.name+" просит помощи · "+Name[missed],city.sector,city.id,city.manager,1);
         }
 
-        public int PriceOf(Station s,Hull hull) => s.owner==Player ? 0 : Plans.For(hull).price*(100+Tariff(s.owner,Player))/100;
-        public bool OrderShip(int site,Hull hull)
+        // A quote combines the market tape with the yard's current replacement cost.
+        // Building on your own slipway still consumes all the physical parts.
+        public int EquipmentCost(Station s,Hull hull)
+        {
+            int basket=0;
+            foreach(var p in Plans.For(hull).parts)
+            {
+                int g=p.good;
+                int cover=Clamp(100*s.Projected(g)/Math.Max(1,s.target[g]),0,100);
+                int local=Price[g]*(145-cover*60/100)/100;
+                basket+=p.count*(2*ticker[g]+local+1)/3;
+            }
+            return basket;
+        }
+
+        public int PriceOf(Station s,Hull hull)
+        {
+            if(s.owner==Player)return 0;
+            int labour=Plans.For(hull).price*2/7;
+            return (EquipmentCost(s,hull)+labour)*(100+Tariff(s.owner,Player))/100;
+        }
+        public bool OrderShip(int site,Hull hull,int quoted=-1)
         {
             if(site<0 || site>=sites.Count || (uint)hull>=Plans.Ships.Length) return Say("Неизвестный заказ");
             var s=sites[site];
@@ -116,6 +144,7 @@ namespace Gex.Universe
             if(s.Ordered) return Say("Стапель занят");
             if(!Allowed(s.owner,Player,Frame)) return Say("Нет разрешения на строительство");
             int price=PriceOf(s,hull);
+            if(quoted>=0 && price!=quoted)return Say("Цена изменилась. Проверь смету верфи.");
             if(price>Cash) return Say("Недостаточно свободных средств");
             Transfer(Player,s.owner,price);
             s.balance+=price; s.turnover+=price;
@@ -134,13 +163,11 @@ namespace Gex.Universe
             if(!s.Ordered)
             {
                 if(s.owner==Player || tick<s.orderTime || (tick+s.id)%30!=2) return;
-                if(ships.Count-ledger.retirements>=sites.Count*2+Atlas.Count*2 || Candidate(s.sector,Profession.Captain)<0) return;
-                int problem=0;
-                foreach(var field in fields)
-                    if(field.sector==s.sector && field.reserve>1000) problem++;
-                Hull next=danger[s.sector]>55 ? Hull.Corvette :
-                    problem>1 && s.orders%5==1 ? (s.orders%2==0 ? Hull.Gas : Hull.Rock) :
-                    (Hull)((s.id+s.orders*3)%Plans.Ships.Length);
+                if(Candidate(s.sector,Profession.Captain)<0 || !FleetRequest(s,out var next))
+                {
+                    s.orderTime=tick+58;
+                    return;
+                }
                 Commission(s,next,s.owner);
             }
             var plan=Plans.For(s.order);
@@ -160,6 +187,7 @@ namespace Gex.Universe
             var v=AddShip(s.id,s.order,s.orderOwner,captain);
             if(v.owner==Player) { v.hold=true; v.task=Activity.Standby; }
             ledger.launches++; s.orders++;
+            if(v.owner!=Player)nations[v.owner].launches++;
             s.orderOwner=-1; s.orderTime=tick+150+Roll(125);
             Short(s,-1);
             News(s.name+" · спущен "+v.CallSign+" · "+v.Plan.name,s.sector,s.id,captain,2);
@@ -182,7 +210,7 @@ namespace Gex.Universe
         public bool Build(int sector,int plot,Site kind,int owner=Player)
         {
             if(!Vacant(sector,plot) || (uint)kind>=Plans.Sites.Length || (uint)owner>Player) return Say("Орбита уже занята");
-            int host=Atlas.Rulers[sector];
+            int host=rulers[sector];
             if(!Allowed(host,owner,Kit)) return Say("Закрытая территория");
             var plan=Plans.For(kind);
             int estimate=plan.fee+BuildReserve(kind);
@@ -219,38 +247,5 @@ namespace Gex.Universe
             News("Объект введён в строй · "+s.name,s.sector,s.id,s.manager,2);
         }
 
-        void Investment()
-        {
-            int sector=(tick/Day-1)%Atlas.Count;
-            int owner=Atlas.Rulers[sector],count=0;
-            foreach(var site in sites)
-                if(site.sector==sector && site.plot>=0 && site.owner!=Player) count++;
-            if(count>=2) return;
-            int choice=-1, best=0;
-            foreach(var s in sites)
-            {
-                if(s.sector!=sector || s.Building) continue;
-                for(int g=0;g<Count;g++)
-                {
-                    int need=Demand(s,g);
-                    if(need<=0) continue;
-                    int producer=Plans.Source(g);
-                    if(producer<0) continue;
-                    int score=need*100/s.target[g]+(g==s.shortage ? 70 : 0)+(Vital(g) ? 18 : 0);
-                    foreach(var existing in sites)
-                        if(existing.sector==sector && (int)existing.kind==producer) score-=70;
-                    if(score>best) { best=score; choice=producer; }
-                }
-            }
-            if(choice<0) return;
-            for(int i=5;i>=0;i--)
-                if(Vacant(sector,i))
-                {
-                    string keep=message;
-                    Build(sector,i,(Site)choice,owner);
-                    message=keep;
-                    return;
-                }
-        }
     }
 }

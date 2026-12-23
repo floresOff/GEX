@@ -103,7 +103,7 @@ namespace Gex.Universe
                 ledger.pumpIncome+=bill;
             }
             Traded(good,amount,bill);
-            TrackTrade(station.owner,ship.owner,good,amount);
+            TrackTrade(station.owner,ship.owner,good,amount,bill);
             return amount;
         }
         string FullTank()=>Flagship.spentRange>0?"Свободно меньше одной единицы":Flagship.Plan.Electric?"Батарея заряжена":"Бак полон";

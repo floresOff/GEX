@@ -25,7 +25,7 @@ namespace Gex
                 Destroy(pair.Value);remove.Add(pair.Key);
             }
             foreach(int i in remove){craft.Remove(i);fitted.Remove(i);}
-            foreach(var v in w.ships)
+            foreach(var v in w.ActiveShips)
             {
                 if(!v.Active || v.sector!=active)continue;
                 int variant=Variant(v);
@@ -59,12 +59,35 @@ namespace Gex
             seenTick=w.tick; stationCount=w.sites.Count; player=w.personalShip;
         }
 
+        int salvoTick=-1;
+        void Tracers(Gex.Universe.World w)
+        {
+            if(salvoTick==w.tick)return;
+            salvoTick=w.tick;
+            foreach(var pair in craft)
+            {
+                var v=w.ships[pair.Key];
+                if(v.lastShot!=w.tick || v.shotAt<=0 || v.shotAt>w.ships.Count)continue;
+                var target=w.ships[v.shotAt-1];
+                if(target.sector!=active)continue;
+                var beam=new GameObject("Орудия · "+v.CallSign).AddComponent<LineRenderer>();
+                beam.transform.SetParent(transform,false);
+                beam.sharedMaterial=lights[Manufacturer(v)];
+                beam.startWidth=.66f;beam.endWidth=1.1f;
+                beam.positionCount=2;
+                beam.SetPosition(0,v.pos.Vector());
+                beam.SetPosition(1,target.pos.Vector());
+                Destroy(beam.gameObject,.37f);
+            }
+        }
+
         void Synchronize()
         {
             var w=game.world;
             if(active<0 || w==null)return;
             if(seenTick!=w.tick || stationCount!=w.sites.Count || player!=w.personalShip ||
                 !fitted.TryGetValue(w.personalShip,out int current) || current!=Variant(w.Flagship))Reconcile();
+            Tracers(w);
             foreach(var pair in craft)
             {
                 var obj=pair.Value;

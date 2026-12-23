@@ -128,10 +128,12 @@ namespace Gex.Universe
                 Start(Hull.Fighter);
                 if(freighters>=7) Start(s%3==0 ? Hull.Corvette : s%3==1 ? Hull.Destroyer : Hull.Carrier);
             }
+            w.FormGovernments();
             w.OpenJourneys();
             w.CountHomes();
             w.ledger.money=w.TotalMoney();
             w.RecordPrices();
+            w.ChronicleDay();
             return w;
         }
 

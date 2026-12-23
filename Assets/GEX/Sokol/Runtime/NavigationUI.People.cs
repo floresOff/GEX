@@ -33,7 +33,7 @@ namespace Gex
             float info=x+193, length=b-193;
             Text(info,235,Atlas.Species[p.race]+"    /    "+Years(p.age)+"    /    "+Atlas.States[p.faction],17,white,Left,length);
             PairLine(info,273,length,"Занятие",Sim.Jobs[(int)p.job]);
-            PairLine(info,304,length,"Сектор",Names[sim.Location(p)],Colors[sim.Location(p)]);
+            PairLine(info,304,length,"Сектор",Names[sim.Location(p)],Civic(sim.Location(p)));
             PairLine(info,335,length,"Сбережения",Money(p.wealth));
             Text(info,376,"Дом  ·  "+sim.sites[p.home].name,15,dim,Left,length);
             Text(x,421,"СЕЙЧАС",14,dim);
@@ -88,12 +88,12 @@ namespace Gex
                 var t=sim.treaties[i];
                 Row(30,y,299,45,pair==i,()=>{pair=i;budgetNation=-1;},Tone(t.value));
                 Text(43,y+21,Atlas.States[t.a]+"   /   "+Atlas.States[t.b],15,white,Left,113);
-                Text(158,y+21,t.Status,15,Tone(t.value),Left,104);
+                Text(151,y+21,sim.Relation(t),14,Tone(t.value),Left,111);
                 Text(314,y+21,Sign(t.value),15,dim,RightAlign,50);
             });
             var relation=sim.treaties[pair];
             if(budgetNation>=0) { Budget(budgetNation,x,b,r); return; }
-            Head(x,181,Atlas.States[relation.a]+"     /     "+Atlas.States[relation.b],b,relation.Status,Tone(relation.value));
+            Head(x,181,Atlas.States[relation.a]+"     /     "+Atlas.States[relation.b],b,sim.Relation(relation),Tone(relation.value));
             Text(x,233,Atlas.NationsLong[relation.a],18,white,Left,b);
             Text(x,266,Atlas.NationsLong[relation.b],18,white,Left,b);
             float center=x+b*.5f;
@@ -101,8 +101,12 @@ namespace Gex
             Box(center+Mathf.Min(0,b*relation.value/200),308,b*Mathf.Abs(relation.value)/200,5,Tone(relation.value));
             PairLine(x,347,b,"Отношения",Sign(relation.value),Tone(relation.value));
             PairLine(x,380,b,"Тариф",sim.Tariff(relation.a,relation.b)+"%");
-            PairLine(x,413,b,"Текущий оборот",Money(relation.flow));
-            PairLine(x,446,b,"Происшествия",relation.conflict.ToString(),amber);
+            PairLine(x,413,b,"Оборот с последнего совета",Money(relation.flow));
+            if(relation.war>0)
+                Btn(x,431,b,"Открыть фронт    /    "+Atlas.Names[sim.wars[relation.war-1].sector],()=>OpenWar(relation.war),false,35,bad);
+            else if(relation.truce>sim.tick)
+                PairLine(x,446,b,"Перемирие до",DayTime(relation.truce),mint);
+            else PairLine(x,446,b,"Напряжённость сторон",relation.strainA+"   /   "+relation.strainB,amber);
             Head(x,491,"Последний совет",b,relation.lastDecision==0?"—":relation.support+" из 6");
             Copy(x,544,b,relation.reason,16,2,white);
             PairLine(x,595,b,"Следующий совет",DayTime(sim.tick/300*300+300));

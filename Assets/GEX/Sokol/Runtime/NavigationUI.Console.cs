@@ -11,8 +11,8 @@ namespace Gex
     // One retained hit map per repaint. Dispatch only on an input frame, never from Layout or Repaint.
     public sealed partial class NavigationUI
     {
-        enum Page { Overview, Sector, Market, Freight, Build, Yards, Fleet, Citizens, Council, Fuel }
-        static readonly string[] Tabs={"Обзор","Секторы","Рынок","Контракты","Стройки","Верфи","Флот","Жители","Совет","Заправки"};
+        enum Page { Overview, Sector, Market, Freight, Build, Yards, Fleet, Citizens, Council, Fuel, History }
+        static readonly string[] Tabs={"Обзор","Секторы","Рынок","Контракты","Стройки","Верфи","Флот","Жители","Совет","Заправки","Хроника"};
         readonly Color mint=new Color32(95,235,180,255), bad=new Color32(255,132,107,255),
             paper=new Color32(12,24,39,249), tint=new Color32(19,37,54,252), faint=new Color32(39,60,78,255);
         readonly List<(Rect area,Action run)> clicks=new();
@@ -34,8 +34,9 @@ namespace Gex
         const float Top=143;
         const TextAnchor Left=TextAnchor.MiddleLeft, Center=TextAnchor.MiddleCenter, RightAlign=TextAnchor.MiddleRight;
         string Money(long amount)=>amount.ToString("N0")+" кр.";
-        string DayTime(int t)=>"Д"+(t/Sim.Day+1)+"  "+(t%Sim.Day*24/Sim.Day).ToString("00")+":"+(t%Sim.Day*1440/Sim.Day%60).ToString("00");
+        string DayTime(int t)=>Sim.Calendar(t);
         static string Sign(int n)=>(n>0?"+":"")+n;
+        Color Civic(int s)=>Factions[sim.rulers[s]];
         Color Tone(int n)=>n<-27?bad:n<0?amber:n<30?white:mint;
 
         public void InputDesk()
@@ -65,6 +66,7 @@ namespace Gex
             sector=ship.sector; selected=sector; page=Page.Overview;
             person=vessel=jobIndex=pair=0; yard=1; crewShip=crewSite=-1;
             fleetMode=personMode=offers=shipPage=offset=0;
+            ResetChronicle();flightFilter=chartPilot=-1;
         }
         void Go(Page next)
         {
@@ -117,6 +119,7 @@ namespace Gex
         {
             Go(Page.Fleet);vessel=id;fleetMode=sim.ships[id].owner==Atlas.Player?0:1;
             sector=sim.ships[id].sector;shipPage=0;
+            if(fleetMode==1){int count=0;foreach(var v in sim.ActiveShips){if(v.id==id)break;if(v.sector==sector)count++;}scroll[0]=Mathf.Max(0,count-2);}
         }
         void Check(bool success)
         {
@@ -213,7 +216,7 @@ namespace Gex
             {
                 int index=i;
                 float col=(i%2)*(width*.5f+2), top=y+((i-start)/2)*37;
-                Btn(x+col,top,width*.5f-3,Names[i],()=>choose(index),i==(active??sector),33,Colors[i],15);
+                Btn(x+col,top,width*.5f-3,Names[i],()=>choose(index),i==(active??sector),33,Civic(i),15);
             }
             Btn(x,y+111,54,"‹",start==0?null:()=>MovePage(-1),false,33,cyan,21);
             Text(x+width/2,y+127,$"{start+1}–{end}    /    {Size}",15,dim,Center);
@@ -235,9 +238,10 @@ namespace Gex
             Box(0,0,w,h,new Color32(4,11,21,249));
             Box(0,0,w,78,paper);
             Emblem(47,39,cyan);
-            Text(87,30,"ПЕРЕСЕЧЕНИЕ",20,white);
+            if(game.Observing)Btn(82,9,211,"АРХИВ   /   "+sim.seed,ShowArchive,false,32,amber,16);
+            else Text(87,30,"ПЕРЕСЕЧЕНИЕ",20,white);
             Text(87,55,Names[ship.sector].ToUpperInvariant()+"   /   "+(game.IsSokol?"СОКОЛ":sim.Flagship.Serial),14,dim,Left,211);
-            Text(389,40,"День "+sim.Date+"    "+sim.TimeOfDay,18,white);
+            Text(357,40,Sim.Calendar(sim.tick),18,white,Left,199);
             int[] rates={0,1,5,20};
             for(int i=0;i<rates.Length;i++)
             {
@@ -278,6 +282,7 @@ namespace Gex
                 case Page.Citizens: Citizens();break;
                 case Page.Council: Council();break;
                 case Page.Fuel: FuelBoard();break;
+                case Page.History: ChroniclePage();break;
             }
             bool notice=Time.unscaledTime<game.feedbackUntil && game.feedback.Length>0;
             string status=game.InPort?"В доке   /   "+sim.sites[sim.dock].name:ship.mode==Guidance.Pilot?"Автопилот   /   "+ship.target.Title:"В полёте   /   "+Names[ship.sector];

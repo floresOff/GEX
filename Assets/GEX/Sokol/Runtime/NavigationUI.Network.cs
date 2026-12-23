@@ -16,12 +16,12 @@ namespace Gex
                 if(s.Building)works++;
                 if(s.owner==Atlas.Player) estate++;
             }
-            foreach(var v in sim.ships) if(v.Active){count++;if(v.owner==Atlas.Player)owned++;}
+            foreach(var v in sim.ActiveShips) if(v.Active){count++;if(v.owner==Atlas.Player)owned++;}
             Head(40,181,sim.pilot?.company??"Ваш рейс",278,sim.Flagship.Plan.size,cyan);
             Text(40,235,game.CraftName,26,white,Left,284);
             PairLine(40,279,278,"Корабли",owned.ToString());
             PairLine(40,312,278,"Объекты",estate.ToString());
-            PairLine(40,345,278,"Репутация",Sign(sim.standing[Atlas.Rulers[ship.sector]]),mint);
+            PairLine(40,345,278,"Репутация",Sign(sim.standing[sim.rulers[ship.sector]]),mint);
             int room=sim.Room;
             PairLine(40,388,278,"Трюм",(sim.Capacity-room)+" / "+sim.Capacity+" м³");
             Gauge(40,412,278,1-room/(float)sim.Capacity,cyan,7);
@@ -52,7 +52,7 @@ namespace Gex
                 if(eventsMode==0 || entries[i].kind==eventsMode)story.Add(entries[i]);
             ListArea(0,x,268,b,End-282,67,story.Count,(i,y)=>
             {
-                var e=story[i]; var color=Colors[e.sector];
+                var e=story[i]; var color=Civic(e.sector);
                 Row(x,y,b,67,false,()=>
                 {
                     if(e.kind==3 && e.person>=0)Profile(e.person);
@@ -85,11 +85,11 @@ namespace Gex
             Head(40,181,"Секторы",278,Size.ToString());
             ListArea(2,30,215,299,End-279,46,Size,(i,y)=>
             {
-                Row(30,y,299,46,sector==i,()=>{sector=selected=i;scroll[0]=scroll[3]=0;},Colors[i]);
-                Text(45,y+22,Code(i),14,Colors[i]);
+                Row(30,y,299,46,sector==i,()=>{sector=selected=i;scroll[0]=scroll[3]=0;},Civic(i));
+                Text(45,y+22,Code(i),14,Civic(i));
                 Text(79,y+22,Names[i],17,white,Left,164);
                 if(Atlas.OnRing(i))Circle(new Vector2(253,y+22),5,cyan,10,1.8f);
-                Text(314,y+22,Atlas.States[Atlas.Rulers[i]],14,dim,RightAlign);
+                Text(314,y+22,Atlas.States[sim.rulers[i]],14,dim,RightAlign);
             });
             Btn(39,End-55,278,"На карте",()=>
             {
@@ -99,14 +99,14 @@ namespace Gex
             float x=X+18,b=Mid-36;
             stations.Clear();
             foreach(var s in sim.sites)if(s.sector==sector)stations.Add(s);
-            Head(x,181,Names[sector],b,stations.Count+" объектов",Colors[sector]);
+            Head(x,181,Names[sector],b,stations.Count+" объектов",Civic(sector));
             Text(x+8,231,"СТАНЦИЯ",14,dim);
             Text(x+b*.5f,231,"СОСТОЯНИЕ",14,dim);
             Text(x+b-12,231,"ВЛАДЕЛЕЦ",14,dim,RightAlign);
             ListArea(0,x,249,b,End-313,48,stations.Count,(i,y)=>
             {
                 var s=stations[i];
-                Row(x,y,b,48,s.id==selected,()=>selected=s.id,Colors[sector]);
+                Row(x,y,b,48,s.id==selected,()=>selected=s.id,Civic(sector));
                 Text(x+11,y+23,s.name,16,white,Left,b*.49f-11);
                 Text(x+b*.5f,y+23,sim.Status(s),15,s.shortage>=0?amber:dim,Left,b*.4f-4);
                 Text(x+b-11,y+23,Atlas.States[s.owner],15,s.owner==Atlas.Player?mint:white,RightAlign,59);
@@ -208,7 +208,7 @@ namespace Gex
             Text(x,244,Goods.Name[c.good],25,white,Left,b-180);
             Text(x+b,244,contract!=null?"Подписан":"Свободный спрос",16,contract!=null?mint:cyan,RightAlign,179);
             PairLine(x,289,b,"Покупатель",receiver.name);
-            PairLine(x,323,b,Names[receiver.sector],sim.Status(receiver),Colors[receiver.sector]);
+            PairLine(x,323,b,Names[receiver.sector],sim.Status(receiver),Civic(receiver.sector));
             PairLine(x,357,b,"На складе  /  ожидается  /  цель",receiver.Store[c.good]+"  +  "+receiver.incoming[c.good]+"  /  "+receiver.target[c.good]);
             PairLine(x,391,b,contract!=null?"К оплате за остаток":"Партия по рынку",Money(payment),mint);
             PairLine(x,425,b,contract!=null?"Сдать до":"Срок после подписания",contract!=null?DayTime(contract.until):"1 игровой день",amber);

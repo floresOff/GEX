@@ -78,7 +78,7 @@ namespace Gex
                 int cost=ship.FuelFor(Destination.For(place));
                 Row(x,y,b,57,pump==place.id,()=>pump=place.id,stock==0?bad:cyan);
                 Text(x+10,y+17,place.name,16,white,Left,b*.43f-12);
-                Text(x+10,y+39,Names[place.sector]+"   /   "+Atlas.States[place.owner],14,Colors[place.sector],Left,b*.44f-12);
+                Text(x+10,y+39,Names[place.sector]+"   /   "+Atlas.States[place.owner],14,Civic(place.sector),Left,b*.44f-12);
                 Text(x+b*.56f,y+28,place.id==sim.dock?"В доке":cost+" ед.",15,cost>v.fuel?amber:white,RightAlign,b*.14f);
                 Text(x+b*.78f,y+28,stock>0?stock+" ед.":"Нет",16,stock>0?mint:dim,RightAlign,b*.19f);
                 Text(x+b-12,y+28,stock==0?"—":price==0?"Своя":Money(price),16,white,RightAlign,b*.18f);

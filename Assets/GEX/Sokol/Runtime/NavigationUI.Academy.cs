@@ -20,6 +20,7 @@ namespace Gex
             Text(112,40,"ПЕРЕСЕЧЕНИЕ",21,white);
             Text(112,65,"ЛЁТНАЯ АКАДЕМИЯ    /    "+Atlas.States[d.academy],14,accent);
             if(game.enrolling && game.canCancel)Btn(366,31,144,"Esc   Отмена",game.CancelEnrollment,false,39,dim);
+            else if(game.archiveFiles.Length>0)Btn(348,30,162,"Архив миров",ShowArchive,false,40,cyan);
             else Text(506,51,"GEX",18,dim,RightAlign);
             Box(left,90,panel-left*2,1,faint);
             if(game.enrolling)Registration(d,left,accent);
@@ -139,7 +140,7 @@ namespace Gex
             Text(x,377,"Независимая компания",15,dim);
             Head(x,421,"Академия",width,Atlas.States[d.academy]);
             Text(x,476,city.name,18,white,Left,width);
-            Text(x,503,Names[city.sector],16,Colors[city.sector]);
+            Text(x,503,Names[city.sector],16,Civic(city.sector));
             Btn(x,530,width,"Отец   ·   "+father.name,()=>Profile(father.id),false,38,amber,15);
             Btn(x,575,width,sim.dock==city.id && game.IsSokol?"В ангар академии":"К месту выпуска",()=>
             {

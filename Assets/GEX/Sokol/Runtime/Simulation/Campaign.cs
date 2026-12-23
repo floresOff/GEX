@@ -83,6 +83,7 @@ namespace Gex
                 throw new InvalidDataException("Сохранение повреждено");
             var snapshot=JsonUtility.FromJson<Campaign>(json);
             if(snapshot==null) throw new InvalidDataException("Пустое сохранение");
+            snapshot.world?.UpgradeInstitutions();
             snapshot.Validate();
             return snapshot;
         }

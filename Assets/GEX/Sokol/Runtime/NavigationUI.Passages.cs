@@ -41,7 +41,7 @@ namespace Gex
             PairLine(r,240,317,"Под управлением",game.IsSokol?game.CraftName:current.Serial);
             Vessel liner=current.hull==Hull.Liner?current:null;
             if(liner==null)
-                foreach(var v in sim.ships)
+                foreach(var v in sim.ActiveShips)
                     if(v.Active && v.owner==Sim.Player && v.hull==Hull.Liner){liner=v;break;}
             Station building=null;
             foreach(var site in sim.sites)
@@ -86,8 +86,8 @@ namespace Gex
             Text(x+143,238,p.name,22,white,Left,b-143);
             Text(x+143,275,p.plan==Intention.Family?"Хочет вернуться к семье":"Ищет работу в другом городе",16,dim,Left,b-143);
             Btn(x+143,305,b-143,"Карточка жителя",()=>Profile(p.id),false,35);
-            PairLine(x,382,b,"Город вылета   ·   "+Names[from.sector],from.name,Colors[from.sector]);
-            PairLine(x,420,b,"Назначение   ·   "+Names[to.sector],to.name,Colors[to.sector]);
+            PairLine(x,382,b,"Город вылета   ·   "+Names[from.sector],from.name,Civic(from.sector));
+            PairLine(x,420,b,"Назначение   ·   "+Names[to.sector],to.name,Civic(to.sector));
             PairLine(x,458,b,"Плата за билет",Money(fare));
             PairLine(x,496,b,"Субсидия города",Money(grant));
             PairLine(x,534,b,"Выплата после высадки",Money(fare+grant),mint);

@@ -6,6 +6,21 @@ namespace Gex.Universe
 {
     public sealed partial class World
     {
+        // Retired hulls retain their original IDs for history. A new ordered snapshot
+        // is built only when the roster changes, never during an existing enumeration.
+        [NonSerialized] List<Vessel> activeRoster;
+        [NonSerialized] int rosterSize,rosterRetired;
+        public List<Vessel> ActiveShips
+        {
+            get
+            {
+                if(activeRoster!=null && rosterSize==ships.Count && ledger.retirements==rosterRetired)return activeRoster;
+                var list=new List<Vessel>(Math.Max(1,ships.Count-ledger.retirements));
+                foreach(var v in ships)if(v.Active)list.Add(v);
+                rosterRetired=ledger.retirements;rosterSize=ships.Count;
+                return activeRoster=list;
+            }
+        }
         [NonSerialized] List<Station>[] bySector;
         [NonSerialized] int cachedCount;
 
@@ -23,6 +38,10 @@ namespace Gex.Universe
 
         public Place Aim(Vessel v,out int sector)
         {
+            if(v.task==Activity.Escort)
+            {
+                var leader=ships[v.escorted-1];sector=leader.sector;return FormationPoint(leader);
+            }
             if(v.task==Activity.Scout)
             {
                 var band=bands[v.prospect];sector=band.sector;return band.center;
@@ -44,8 +63,14 @@ namespace Gex.Universe
             int target=v.task==Activity.Scout?-fields.Count-v.prospect-1:TargetBerth(v);
             if(target==0)return true;
             NavigateLeg(v,target,sector,destination);
+            if(v.wing!=0 && !FormUp(v,sector,destination,target))return false;
             v.dock=-1;
             int speed=Cruise(v,p);
+            if(v.wing!=0)
+            {
+                var guard=ships[v.wing-1];
+                speed=Math.Min(speed,Math.Min(225,Cruise(guard,people[guard.captain])));
+            }
             if(sector!=v.sector)
             {
                 v.berth=0;
@@ -53,6 +78,7 @@ namespace Gex.Universe
                 if(v.route.Express)FollowStream(v,p,speed);
                 else if(Approach(v,GatePoint(v,v.sector,next,false),speed,true))
                     EnterNext(v,p,GatePoint(v,next,v.sector,true),false);
+                if(v.wing!=0)FollowLeader(v);
                 return false;
             }
             if(v.task==Activity.Scout)
@@ -62,7 +88,9 @@ namespace Gex.Universe
                 return Approach(v,destination,speed);
             }
             var center=target<0?fields[-target-1].pos:sites[target-1].pos;
-            return Approach(v,Rendezvous(v,target,center),speed);
+            bool docked=Approach(v,Rendezvous(v,target,center),speed);
+            if(v.wing!=0)FollowLeader(v);
+            return docked;
         }
 
         bool FindWork(Vessel v,Person p)
@@ -92,15 +120,16 @@ namespace Gex.Universe
                     v.task=Activity.ToBuild; p.plan=Intention.Career;
                     return true;
                 case Duty.Escort:
+                    if(MilitaryOrder(v,p))return true;
                     int target=v.restrictSector;
                     if(target<0)
                     {
                         int high=int.MinValue;
                         for(int i=0;i<Atlas.Count;i++)
                         {
-                            if(!Allowed(Atlas.Rulers[i],v.owner,Gun)) continue;
+                            if(!Allowed(rulers[i],v.owner,Gun)) continue;
                             int score=danger[i]-protection[i]-5*Atlas.Distance(v.sector,i)+Roll(25);
-                            if(Atlas.Rulers[i]==v.owner) score+=14;
+                            if(rulers[i]==v.owner) score+=14;
                             if(score>high) { high=score; target=i; }
                         }
                     }
@@ -119,7 +148,7 @@ namespace Gex.Universe
                 Duty.Oil=>16, Duty.Ore=>Atlas.Count*2, Duty.Gas=>Atlas.Count, Duty.Build=>Atlas.Count/2,
                 Duty.Transport=>Atlas.Count, _=>Atlas.Count+Atlas.Nations };
             int fleet=0;
-            foreach(var other in ships)
+            foreach(var other in ActiveShips)
                 if(other.Active && other.owner!=Player && other.Plan.duty==v.Plan.duty) fleet++;
             if(fleet<=minimum) { v.retireAt=tick+Day; return false; }
             var depot=sites[v.dock];
@@ -144,7 +173,8 @@ namespace Gex.Universe
 
         void Fleet(Vessel v)
         {
-            if(v.id==personalShip || !v.Active) return;
+            if(v.id==personalShip || !v.Active || v.task==Activity.Escort || v.movedAt==tick) return;
+            v.movedAt=tick;
             if(v.captain<0)
             {
                 if(v.owner!=Player && tick%60==v.id%60)
@@ -155,6 +185,9 @@ namespace Gex.Universe
                 return;
             }
             var p=people[v.captain];
+            if(v.campaign>0 && (!wars[v.campaign-1].Active ||
+                v.task==Activity.Defend && (v.health<42 || v.Fill<16 || tick>=v.tourEnd)))
+                Withdraw(v);
             if(v.wait>0) { v.wait--; return; }
             switch(v.task)
             {
@@ -192,6 +225,7 @@ namespace Gex.Universe
                 case Activity.Refitting:
                     Repair(v);
                     return;
+                case Activity.Defend: return;
                 case Activity.Extract: Dig(v); return;
                 case Activity.Assemble: return;
             }
@@ -199,6 +233,11 @@ namespace Gex.Universe
             v.dock=v.task==Activity.ToPickup || v.task==Activity.Embark ? v.pickup : v.goal;
             switch(v.task)
             {
+                case Activity.Mobilize: SupplySortie(v,p);break;
+                case Activity.Deploy:
+                    v.dock=-1;v.task=Activity.Defend;v.tourEnd=tick+115+Roll(125);
+                    p.Remember("Позиция у переходов · "+Atlas.Names[v.sector]);
+                    break;
                 case Activity.Scout: SurveyArrival(v,p);break;
                 case Activity.ToPickup: Collect(v); break;
                 case Activity.ToField: v.dock=-1; v.task=Activity.Extract; break;
@@ -224,6 +263,7 @@ namespace Gex.Universe
 
         void Finish(Vessel v)
         {
+            if(v.wing!=0)ReleaseWing(v,true);
             v.task=v.hold ? Activity.Standby : Activity.Idle; v.goal=v.pickup=v.field=-1;
             v.goods=-1; v.quantity=v.pay=v.cost=v.load=0;
             v.wait=2+Roll(4);

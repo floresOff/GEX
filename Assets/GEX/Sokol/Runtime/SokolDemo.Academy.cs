@@ -154,6 +154,7 @@ namespace Gex
                 position=next.Flagship.pos.Vector(),attitude=Quaternion.LookRotation(next.Flagship.facing.Vector()),
                 target=Destination.For(port)};
             CloseBay();
+            experiment="";
             ReplaceSession(next,start,false,0);
             ShowBay();
             Store(true);

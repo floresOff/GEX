@@ -10,7 +10,7 @@ namespace Gex.Universe
             "Помочь с поставкой", "Защитить путь", "Вернуться к семье", "Найти лучшую должность",
             "Переехать", "Обеспечить поставки", "Восстановить корабль" };
         public static readonly string[] Tasks = { "Выбор рейса", "За грузом", "Доставка", "К месторождению", "Добыча",
-            "На стройку", "Монтаж", "Перевозка", "Патруль", "В порт", "В доке", "Ремонт", "Списан", "К пассажиру", "За топливом", "Разведка" };
+            "На стройку", "Монтаж", "Перевозка", "Патруль", "В порт", "В доке", "Ремонт", "Списан", "К пассажиру", "Снабжение", "Разведка", "К месту сбора", "Вылет к фронту", "На позиции", "Сопровождение" };
 
         public string Description(Person p)
         {
@@ -175,6 +175,8 @@ namespace Gex.Universe
                     int career=(other.homeCount<52 ? p.ambition/7 : 0)+Math.Min(16,vacancies*p.ambition/15);
                     if(p.race==1) career+=5;
                     int score=other.condition+family+career-Atlas.Distance(sector,other.sector)*3;
+                    if(Front(other.sector)!=null)score-=24;
+                    if(Front(sector)!=null)score+=18;
                     if(score<=best) continue;
                     best=score; target=other.id;
                 }

@@ -101,9 +101,10 @@ namespace Gex.Universe
                     News("Ресурсный зонд · "+Name[d.good]+" · "+Atlas.Names[d.sector],d.sector,-1,-1,1);
             }
             // A local sensor sweep: a passing captain shares discoveries with their own company.
-            for(int i=tick%5;i<ships.Count;i+=5)
+            var fleet=ActiveShips;
+            for(int i=tick%5;i<fleet.Count;i+=5)
             {
-                var v=ships[i];
+                var v=fleet[i];
                 if(v.Active && v.dock<0 && v.captain>=0)
                     SurveyVolume(v.owner,v.sector,v.pos,PassiveRange);
             }
@@ -123,10 +124,10 @@ namespace Gex.Universe
                 if(distance>4 || distance*100-24>=nearest)continue;
                 bool unknown=false;
                 foreach(var d in Deposits(band.sector))
-                    if(d.band==band.id && d.reserve>0 && !d.Known(v.owner) && (v.restrictGood<0 || d.good==v.restrictGood)){unknown=true;break;}
+                    if(d.band==band.id && d.reserve>0 && !d.Known(v.owner) && CanMine(v.owner,d.sector,d.good) && (v.restrictGood<0 || d.good==v.restrictGood)){unknown=true;break;}
                 if(!unknown)continue;
                 bool covered=false;
-                foreach(var other in ships)
+                foreach(var other in ActiveShips)
                     if(other.owner==v.owner && other.prospect==band.id && other.task==Activity.Scout){covered=true;break;}
                 if(covered)continue;
                 int rank=distance*100+Risk(v,pilot,band.sector);

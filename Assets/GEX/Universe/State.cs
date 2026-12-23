@@ -40,7 +40,7 @@ namespace Gex.Universe
     }
 
     public enum Activity { Idle, ToPickup, Deliver, ToField, Extract, ToBuild, Assemble, Ferry,
-        Patrol, Returning, Standby, Refitting, Wreck, Embark, Refuel, Scout }
+        Patrol, Returning, Standby, Refitting, Wreck, Embark, Refuel, Scout, Mobilize, Deploy, Defend, Escort }
     [Serializable]
     public sealed class Vessel
     {
@@ -51,6 +51,10 @@ namespace Gex.Universe
         public int goods=-1, load, quantity, pay, cost, wait, progress, launches, built, miles, trips;
         public int passenger=-1, health=100, nextIncident, retireAt, restrictGood=-1, restrictSector=-1;
         public int prospect=-1;
+        public int campaign, tourEnd, lastShot, shotAt, wing, escorted, meeting, joinedAt, formationY;
+        [NonSerialized]public int movedAt;
+        public bool formed;
+        public float sweepHeight;
         // Whole units held in the drive, denominated in Plan.energy. spentRange stores the fractional use.
         public int fuel;
         public float spentRange;
@@ -64,7 +68,7 @@ namespace Gex.Universe
         {
             if(sweep==0)return last+(pos-last)*fraction;
             float m=meterStart+(meterEnd-meterStart)*fraction;
-            return GreatRing.Point(sector,GreatRing.Parameter(sector,m,sweep),sweep);
+            return GreatRing.Point(sector,GreatRing.Parameter(sector,m,sweep),sweep)+new Place(0,sweepHeight,0);
         }
         public Place anchor;
         public int Radius=>hull switch
@@ -113,8 +117,11 @@ namespace Gex.Universe
     {
         public int a,b, value, flow, net, conflict, supply, talks, support, votes, lastDecision, dispute;
         public int[] positions=new int[6];
+        public int war, truce, freeUntil, rightsUntil, licensedSide=-1, licenseSector=-1, licenseGood=-1;
+        public int balance, trade, incidents, strainA, strainB, claimsAt, lastTalks, settlement;
+        public bool alliance;
         public string reason;
-        public string Status => value<=-55 ? "Конфликт" : value<=-28 ? "Эмбарго" :
+        public string Status => war>0 ? "Война" : value<=-55 ? "Конфликт" : value<=-28 ? "Эмбарго" :
             value<0 ? "Трения" : value<30 ? "Нейтралитет" : value<60 ? "Договор" : "Союз";
     }
 
@@ -148,7 +155,8 @@ namespace Gex.Universe
             processed=new long[Goods.Count], used=new long[Goods.Count], installed=new long[Goods.Count],
             construction=new long[Goods.Count], losses=new long[Goods.Count], delivered=new long[Goods.Count];
         public long money, transitPaid, dispensed, pumpIncome, charged, chargeIncome, powered;
-        public int charges;
+        public int tolls, licensedOre, safeTransits, charges, battles, wrecks, offensives, annexations, truces, deploymentsToFront, rearm, defensePacts;
+        public int convoys, defended, failedLinks, escortedHops, convoyRails, guardsReturned, alliedGuards, guardRequests;
         public int fills, dryTanks, sidesteps, yields, gateHolds;
         public int discoveries, exhausted, relocated, deployments, prospects;
         public int plotted, detours, risks, direct, recharted, railForward, railBack, railFallback, hostileRuns;
@@ -158,7 +166,7 @@ namespace Gex.Universe
     [Serializable]
     public sealed partial class World
     {
-        public const int Format=4, Day=600, Samples=36;
+        public const int Format=5, Day=600, Samples=36;
         public int version=Format, tick, random, seed, sampleCount, sampleIndex, storm=-1, surge=-1;
         public List<Station> sites=new List<Station>();
         public List<Vessel> ships=new List<Vessel>();
@@ -212,7 +220,13 @@ namespace Gex.Universe
             return pairs[a,b];
         }
         public int Affinity(int a,int b) => a==b ? 100 : a==Player ? standing[b] : b==Player ? standing[a] : Pair(a,b).value;
-        public bool Allowed(int a,int b,int g) => Affinity(a,b)>-28 || Goods.Vital(g);
+        public bool Allowed(int a,int b,int g)
+        {
+            if(a==b || Goods.Vital(g))return true;
+            if(a==Player || b==Player)return Affinity(a,b)>-28;
+            var treaty=Pair(a,b);
+            return treaty.war==0 && (treaty.value>-28 || treaty.freeUntil>tick);
+        }
         void Transfer(int from,int to,int credits)
         {
             if (credits<0 || (from!=to && Available(from)<credits)) throw new InvalidOperationException("Insufficient unreserved funds");

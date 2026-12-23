@@ -33,7 +33,7 @@ namespace Gex.Universe
         }
         int Risk(Vessel v,Person p,int sector)
         {
-            int exposure=Math.Max(0,danger[sector]-protection[sector]);
+            int exposure=Threat(v,sector);
             return exposure*(110-p.courage)/110;
         }
         int Priority(Station s,int g,Person p)
@@ -77,6 +77,8 @@ namespace Gex.Universe
                         bool carrier=v.owner!=a.owner && v.owner!=b.owner;
                         // A third-party hauler must cover both the quoted cargo cost and
                         // an operating allowance. A buyer can still provision its own stores.
+                        if(v.owner!=a.owner && v.owner!=Player && b.owner==v.owner && !b.Building && !Vital(g) &&
+                            nations[v.owner].thrift>38 && priority<140 && b.shortage!=g)continue;
                         if(gain<=0 && (carrier || !internalRoute && (v.owner==Player || priority<125)))continue;
                         if(v.owner!=a.owner) amount=(int)Math.Min(amount,Available(v.owner)/ask);
                         if(v.owner!=b.owner) amount=(int)Math.Min(amount,(Available(b.owner)+b.procurement)/offer);
@@ -125,7 +127,7 @@ namespace Gex.Universe
             if((v.trips+v.id)%6==0 && Scout(v,captain,terrain))return true;
             foreach(var seam in fields)
             {
-                if(!seam.Known(v.owner))continue;
+                if(!seam.Known(v.owner) || !CanMine(v.owner,seam.sector,seam.good))continue;
                 int g=seam.good;
                 if(tool!=(g==Gas ? Intake : g==Oil ? Probe : Drill) || (v.restrictGood>=0 && v.restrictGood!=g)) continue;
                 int available=Math.Min(v.Plan.space/Size[g],seam.Free);
@@ -163,6 +165,7 @@ namespace Gex.Universe
             reserved[v.owner]-=v.cost;
             Transfer(v.owner,a.owner,v.cost);
             Traded(v.goods,v.quantity,v.cost);
+            TrackTrade(a.owner,v.owner,v.goods,v.quantity,v.cost);
             a.balance+=v.cost; a.turnover+=v.cost;
             v.load=v.quantity; v.task=Activity.Deliver; v.wait=2;
         }
@@ -179,9 +182,7 @@ namespace Gex.Universe
             ledger.delivered[g]+=v.load; ledger.voyages++;
             var p=people[v.captain];
             v.profit+=v.pay-v.cost;
-            int trader=v.pickup<0 ? v.owner : sites[v.pickup].owner;
-            TrackTrade(trader,b.owner,g,v.load);
-            if(trader!=v.owner && b.owner!=v.owner) TrackTrade(v.owner,b.owner,g,v.load);
+            TrackTrade(v.owner,b.owner,g,v.load,v.pay);
             if(b.manager>=0)
             {
                 p.friend=b.manager; p.trust=Clamp(p.trust+1,0,100);
@@ -198,6 +199,13 @@ namespace Gex.Universe
             var f=fields[v.field];
             int minedNow=Math.Min(v.quantity-v.load,1+(f.grade+1)/2+people[v.captain].skill/32);
             f.claimed-=minedNow;
+            var treaty=Pair(v.owner,rulers[f.sector]);
+            if(treaty!=null && treaty.settlement>0 && treaty.rightsUntil>tick && treaty.licensedSide==v.owner &&
+                treaty.licenseSector==f.sector && treaty.licenseGood==v.goods)
+            {
+                ledger.licensedOre+=minedNow;
+                wars[treaty.settlement-1].unitsMined+=minedNow;
+            }
             Deplete(f,minedNow);
             v.load+=minedNow;
             if(v.load==v.quantity) v.task=Activity.Deliver;
@@ -209,6 +217,7 @@ namespace Gex.Universe
             var f=fields[field];
             if(Flagship.sector!=f.sector || (Flagship.pos-f.pos).Length>360) return Say("Подлети к месторождению на 360 м");
             if(tick<mineTime) return false;
+            if(!CanMine(Player,f.sector,f.good))return Say("Добыча закрыта местными властями");
             if(Room<1) return Say("Трюм заполнен");
             if(f.reserve<=f.claimed) return Say("Доступная жила исчерпана");
             if(f.good==Oil && (Flagship.hull!=Hull.Prospector || locker[Probe]==0))

@@ -260,6 +260,7 @@ static class Scenarios
 
     public static void CheckAll()
     {
+        World.PolicyTests();
         for(int p=0;p<Atlas.Count;p++)
             for(int q=0;q<Atlas.Count;q++)
             {
@@ -310,7 +311,7 @@ static class Scenarios
         long social=poor.TotalMoney();
         poor.bank[2]+=poor.bank[0]-5000; poor.bank[0]=5000;
         poor.Advance(World.Day);
-        Check(poor.TotalMoney()==social && poor.ledger.transitPaid>0 && poor.clearing.Sum()==0 && poor.clearing[0]>0 && poor.Cash==85000,"transit insurance without minting credits");
+        Check(poor.TotalMoney()==social && poor.ledger.transitPaid>0 && poor.clearing.Sum()==0 && poor.ledger.tolls>0 && poor.Cash==85000,"gate invoices without minting credits");
         poor.Validate();
 
         var colony=World.Found(7);

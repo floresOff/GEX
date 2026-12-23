@@ -99,7 +99,7 @@ namespace Gex
                 if((spot-new Vector2(w/2,h/2)).magnitude<78 || point.z<345)
                     Text(spot.x,spot.y+20,s.name,14,color,TextAnchor.MiddleCenter,290);
             }
-            foreach(var v in wld.ships)
+            foreach(var v in wld.ActiveShips)
             {
                 if(!v.Active || v.id==wld.personalShip || v.sector!=ship.sector || v.dock>=0)continue;
                 var point=game.View.WorldToViewportPoint(v.Sample(game.fraction).Vector());
@@ -129,7 +129,7 @@ namespace Gex
                 }
             }
             if(zoom>=3.3f)
-                foreach(var v in game.world.ships)
+                foreach(var v in game.world.ActiveShips)
                 {
                     if(!v.Active || v.id==game.world.personalShip)continue;
                     float dist=(mouse-World(v.sector,v.Sample(game.fraction).Vector())).magnitude;
@@ -143,6 +143,10 @@ namespace Gex
         {
             if(mouse.y<70 && mouse.x>w-226){game.Map(false);return;}
             if(mouse.y<72 || mouse.y>h-50)return;
+            if(chartPilot>=0 && mouse.y>=h-104 && mouse.x>=Side+15)
+            {
+                chartPilot=-1;game.Desk(true);game.rate=rateBeforePreview;return;
+            }
             if(mouse.y>=81 && mouse.y<118 && mouse.x>=Side+16 && mouse.x<Side+16+Layers.Length*106)
             {
                 layer=Mathf.Clamp((int)((mouse.x-Side-16)/106),0,Layers.Length-1);
@@ -179,7 +183,15 @@ namespace Gex
                 else if(mouse.y>=h-154 && mouse.y<h-111)game.Pilot();
                 else if(mouse.y>=h-107 && mouse.y<h-61)
                 {
-                    if(ship.target.IsStation)
+                    if(ship.target.kind==Landmark.Ship)
+                    {
+                        VesselPage(ship.target.id);game.Desk(true);
+                    }
+                    else if(layer==5 && sim.Front(ship.target.sector)!=null)
+                    {
+                        OpenWar(sim.Front(ship.target.sector).id);game.Desk(true);
+                    }
+                    else if(ship.target.IsStation)
                     {
                         if(mouse.x<Side*.46f)game.SetCourse(ship.target,true);
                         else {Inspect(ship.target.kind==Landmark.Port?ship.target.sector:ship.target.id);game.Desk(true);}
@@ -204,7 +216,7 @@ namespace Gex
             if(SeenSector!=ship.target.sector)FocusList(ship.target.sector);
             int hover=mouse.x>Side && mouse.y>70 && mouse.y<h-50 ? UnderCursor() : -1;
             ChartSurface(hover);
-            DrawRoute();
+            if(chartPilot>=0)PilotRoute();else DrawRoute();
             if(OverviewChart)NamesAndStates();
             else DetailLayer();
             var me=World(ship.sector,ship.position);
@@ -214,6 +226,15 @@ namespace Gex
                 ship.target.kind==Landmark.SurveyArea || ship.target.kind==Landmark.Beacon))ResourceInfo(ship.target);
             ChartNavigation(hover);
             ChartSidebar();
+            if(chartPilot>=0)
+            {
+                var v=sim.ships[chartPilot];
+                var lilac=new Color32(239,211,255,255);
+                Box(Side+15,h-104,w-Side-30,44,paper);
+                Box(Side+15,h-104,4,44,lilac);
+                Text(Side+31,h-82,v.CallSign+"    /    "+sim.RouteName(v)+"    /    "+sim.RouteLine(v),16,lilac,Left,w-Side-280);
+                Text(w-30,h-82,"Вернуться к рейсу   ›",16,white,RightAlign,220);
+            }
         }
 
         void ChartSidebar()
@@ -228,11 +249,11 @@ namespace Gex
             for(int i=sectorOffset;i<sectorOffset+VisibleSectors;i++)
             {
                 float y=113+(i-sectorOffset)*31;
-                if(ship.target.sector==i || (mouse.x<Side && mouse.y>=y && mouse.y<y+31)) Box(12,y,Side-24,30,Fade(Colors[i],.16f));
-                Box(12,y,3,30,Colors[i]);
-                Text(26,y+15,Code(i),14,Colors[i]); Text(61,y+15,Names[i],17,white,Left,170);
+                if(ship.target.sector==i || (mouse.x<Side && mouse.y>=y && mouse.y<y+31)) Box(12,y,Side-24,30,Fade(Civic(i),.16f));
+                Box(12,y,3,30,Civic(i));
+                Text(26,y+15,Code(i),14,Civic(i)); Text(61,y+15,Names[i],17,white,Left,170);
                 if(Atlas.OnRing(i))Circle(new Vector2(Side-83,y+15),4.6f,cyan,10,1.7f);
-                Text(Side-23,y+15,i==ship.sector?"ВЫ":Atlas.States[Atlas.Rulers[i]],13,i==ship.sector?cyan:dim,TextAnchor.MiddleRight);
+                Text(Side-23,y+15,i==ship.sector?"ВЫ":Atlas.States[sim.rulers[i]],13,i==ship.sector?cyan:dim,TextAnchor.MiddleRight);
             }
             var list=Local(ship.target.sector);
             offset=Mathf.Clamp(offset,0,Mathf.Max(0,list.Count-Rows));
@@ -256,7 +277,11 @@ namespace Gex
             Box(16,h-154,Side-32,42,cyan);
             Text(Side/2,h-133,ship.mode==Guidance.Pilot?"G    ОТКЛЮЧИТЬ":"G    АВТОПИЛОТ",17,ink,TextAnchor.MiddleCenter);
             Box(16,h-105,Side-32,42,Fade(cyan,.13f));
-            if(ship.target.IsStation)
+            if(ship.target.kind==Landmark.Ship)
+                Text(Side/2,h-84,"КОРАБЛЬ И КАПИТАН",15,cyan,TextAnchor.MiddleCenter);
+            else if(layer==5 && sim.Front(ship.target.sector)!=null)
+                Text(Side/2,h-84,"ОТКРЫТЬ ФРОНТ",15,bad,TextAnchor.MiddleCenter);
+            else if(ship.target.IsStation)
             {
                 Box(146,h-105,2,42,ink);
                 Text(81,h-84,"К ДОКУ",15,cyan,TextAnchor.MiddleCenter);
@@ -265,6 +290,13 @@ namespace Gex
             else Text(Side/2,h-84,"О СЕКТОРЕ",15,cyan,TextAnchor.MiddleCenter);
             Box(0,h-50,w,50,ink);
             Text(22,h-25,"ЛКМ   Выбор / сдвиг       ПКМ   Лететь       Колесо   Масштаб       Home   Обзор",16,dim,TextAnchor.MiddleLeft,735);
+            if(layer==5)
+            {
+                Text(w-575,h-25,"Боевые действия",15,bad);
+                Text(w-377,h-25,"Смена границ",15,amber);
+                Text(w-175,h-25,"Охрана",15,mint);
+                return;
+            }
             if(layer==3)
             {
                 Text(w-577,h-25,"Твёрдые",15,solidColor);
@@ -280,7 +312,8 @@ namespace Gex
             }
             Box(w-639,h-26,29,2,dim);Text(w-598,h-25,"Переход",15,white);
             Box(w-483,h-27,32,4,cyan);Text(w-441,h-25,"Великое кольцо  /  F",15,white);
-            Box(w-227,h-26,32,3,amber);Text(w-183,h-25,"Маршрут",15,white);
+            Box(w-227,h-26,32,3,chartPilot>=0?new Color32(239,211,255,255):amber);
+            Text(w-183,h-25,chartPilot>=0?"План рейса":"Маршрут",15,white);
         }
     }
 }

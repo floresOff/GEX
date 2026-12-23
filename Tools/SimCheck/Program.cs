@@ -8,6 +8,7 @@ static class Program
 {
     static int Main(string[] args)
     {
+        if(args.Length==4 && args[2]=="history"){ HistoryStudy.Run(int.Parse(args[0]),int.Parse(args[1]),args[3]);return 0; }
         Scenarios.CheckAll();
         int n=args.Length==0 ? 3600 : int.Parse(args[0]);
         int seed=args.Length<2 ? 70419 : int.Parse(args[1]);
@@ -34,6 +35,6 @@ static class Program
     static void Report(World w,Stopwatch timer)
     {
         var l=w.ledger;
-        Console.WriteLine($"t={w.tick} {timer.ElapsedMilliseconds}ms · pop {w.people.Count} sites {w.sites.Count} fleet {w.ships.Count-l.retirements} loads {l.voyages} lots {l.batches} built {l.commissions} launched {l.launches} migrations {l.migrations} incidents {l.incidents} shortage {w.sites.Count(s=>s.shortage>=0)} comfort {string.Join("/",w.sites.Where(s=>s.kind==Site.City).Select(s=>s.condition))}");
+        Console.WriteLine($"t={w.tick} {timer.ElapsedMilliseconds}ms · pop {w.people.Count} sites {w.sites.Count} fleet {w.ActiveShips.Count} loads {l.voyages} lots {l.batches} built {l.commissions} launched {l.launches} migrations {l.migrations} incidents {l.incidents} shortage {w.sites.Count(s=>s.shortage>=0)} comfort {string.Join("/",w.sites.Where(s=>s.kind==Site.City).Select(s=>s.condition))}");
     }
 }

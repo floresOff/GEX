@@ -53,6 +53,7 @@ namespace Gex.Universe
             if(s.Building || s.paused) return 0;
             int free=s.Free(g);
             if(s.kind==Site.Port || s.kind==Site.Depot) return Math.Max(0,free-s.target[g]/8);
+            if(s.kind==Site.City && g==Missile && !Mobilized(s))return free;
             if(!Produces(s,g)) return 0;
             return Math.Max(0,free-(Uses(s,g) ? 2 : 0));
         }
@@ -60,12 +61,15 @@ namespace Gex.Universe
         public int Demand(Station s,int g)
         {
             if(s.paused || (!s.Building && Produces(s,g))) return 0;
+            if(!s.Building && s.kind==Site.City && g==Missile && !Mobilized(s))return 0;
             return s.Need(g);
         }
 
         public int Tariff(int buyer,int seller)
         {
             if (seller==buyer) return 0;
+            var treaty=Pair(seller,buyer);
+            if(treaty!=null && treaty.freeUntil>tick && treaty.war==0)return 0;
             int affinity=Affinity(buyer,seller);
             return Clamp(4-affinity/9,0,14);
         }
@@ -83,6 +87,12 @@ namespace Gex.Universe
             if (s.Building) value+=25;
             else if (s.kind==Site.City) value+=(100-s.condition)/4;
             else if (s.kind==Site.Yard && s.Ordered) value+=12;
+            if(s.owner!=Player && !s.Building && !Vital(g) && nations[s.owner]!=null)
+            {
+                int thrift=nations[s.owner].thrift;
+                if(buy && stock>55)value-=thrift/4;
+                if(!buy && s.shortage!=g && stock>22)value-=thrift/2;
+            }
             int margin=spread+Tariff(s.owner,agent);
             return Math.Max(1,(Price[g]*Clamp(value+(buy ? margin : -margin),55,215)+50)/100);
         }
@@ -133,6 +143,7 @@ namespace Gex.Universe
         void Traded(int g,int amount,int total)
         {
             if(total<=0 || amount<=0)return;
+            dailySales[g]+=total;dailyVolume[g]+=amount;
             tradedValue[g]+=total;
             tradedUnits[g]+=amount;
         }

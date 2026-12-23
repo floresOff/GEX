@@ -6,15 +6,16 @@ namespace Gex
 {
     public sealed partial class NavigationUI
     {
-        static readonly string[] Layers={"Границы","Риск","Рынок","Сырьё","Свет"};
+        static readonly string[] Layers={"Границы","Риск","Рынок","Сырьё","Свет","Фронты"};
         readonly int[] distressed=new int[Size], countSites=new int[Size];
         Color Shade(int s)
         {
+            if(layer==5)return sim.Front(s)!=null?bad:sim.rulers[s]!=Atlas.Rulers[s]?amber:sim.protectedUntil[s]>sim.tick?mint:Color.Lerp(Civic(s),dim,.42f);
             if(layer==3)return ZoneColor(distribution[s]);
             if(layer==4)return Color.Lerp(new Color32(106,122,211,255),new Color32(255,195,75,255),sim.EffectiveLight(s)/213f);
             if(layer==1)return Color.Lerp(mint,bad,Mathf.Clamp01((sim.danger[s]-sim.protection[s]*.5f)/65f));
             if(layer==2)return Color.Lerp(mint,amber,Mathf.Clamp01(2f*distressed[s]/Mathf.Max(1,countSites[s])));
-            return Colors[s];
+            return Civic(s);
         }
         bool Offscreen(Vector2 p,float margin)=>p.x<Side-margin || p.x>w+margin || p.y<70-margin || p.y>h-50+margin;
 
@@ -100,11 +101,18 @@ namespace Gex
 
         string SectorCaption(int s)
         {
+            if(layer==5)
+            {
+                var front=sim.Front(s);
+                if(front!=null)return Atlas.States[front.attacker]+" → "+Atlas.States[front.defender];
+                if(sim.rulers[s]!=Atlas.Rulers[s])return "◆ "+Atlas.States[sim.rulers[s]];
+                if(sim.protectedUntil[s]>sim.tick)return "Патруль";
+            }
             if(layer==3)return distribution[s] switch {1=>"Твёрдые",2=>"Газ",3=>"Смеш.",_=>"—"};
             if(layer==4)return (sim.storm==s?"БУРЯ ":"☼ ")+sim.EffectiveLight(s)+"%";
             if(layer==1)return (sim.storm==s?"БУРЯ · ":"РИСК ")+Mathf.Max(0,sim.danger[s]-sim.protection[s]/2);
             if(layer==2)return "Спрос "+distressed[s]+"/"+countSites[s];
-            return Atlas.States[Atlas.Rulers[s]];
+            return sim.Front(s)!=null?"!  "+Atlas.States[sim.rulers[s]]:Atlas.States[sim.rulers[s]];
         }
         void NamesAndStates()
         {
@@ -126,9 +134,9 @@ namespace Gex
                 int captionSize=layer==4 && unit>55?15:13;
                 float span=Measure(label,captionSize);
                 float by=c.y-unit*.46f;
-                if(layer==0)c.x+=unit*(s switch { 13=>.348f,6 or 10=>-.33f,0=>.26f,8=>.32f,_=>0 });
+                if(layer==0 || layer==5)c.x+=unit*(s switch { 13=>.348f,6 or 10=>-.33f,0=>.26f,8=>.32f,_=>0 });
                 color=Color.Lerp(color,white,layer==4?.59f:.32f);
-                bool badge=capital && layer==0;
+                bool badge=capital && (layer==0 || layer==5);
                 Box(c.x-span*.5f-(badge?16:5),by-10,span+(badge?21:10),20,Fade(ink,.93f));
                 if(badge)
                 {
@@ -142,7 +150,7 @@ namespace Gex
         void DetailLayer()
         {
             ResetChartLabels();
-            foreach(var v in sim.ships)
+            foreach(var v in sim.ActiveShips)
             {
                 if(!v.Active || v.id==sim.personalShip || (zoom<3.3f && v.owner!=Atlas.Player))continue;
                 var p=World(v.sector,v.Sample(game.fraction).Vector());
@@ -203,12 +211,15 @@ namespace Gex
                 int i=hover;
                 float x=mouse.x<w-339?mouse.x+20:mouse.x-327;
                 float y=Mathf.Clamp(mouse.y-50,124,h-155);
-                Box(x,y,307,98,paper);Box(x,y,3,98,Colors[i]);
-                Text(x+14,y+20,Names[i]+"   /   "+Atlas.States[Atlas.Rulers[i]],17,white,Left,280);
+                Box(x,y,307,98,paper);Box(x,y,3,98,Civic(i));
+                Text(x+14,y+20,Names[i]+"   /   "+Atlas.States[sim.rulers[i]],17,white,Left,280);
                 string location=Gex.Universe.World.IsCapital(i)?"Столица · "+Atlas.Harbors[i]:Atlas.Ports[i];
                 if(layer==4)location="Звезда "+sim.sunlight[i]+"%  ·  Сейчас "+sim.EffectiveLight(i)+"%";
                 if(layer==3)location=distribution[i]==0?"Нет поясов":"Приблизь карту для разведки";
-                Text(x+14,y+48,location,15,Colors[i],Left,275);
+                if(layer==5 && sim.rulers[i]!=Atlas.Rulers[i])location="Ранее под контролем "+Atlas.States[Atlas.Rulers[i]];
+                if(layer==5 && sim.protectedUntil[i]>sim.tick)location="Охрана до "+Gex.Universe.World.Calendar(sim.protectedUntil[i],false);
+                if(sim.Front(i)!=null)location=sim.Front(i).Sides+" · "+sim.Front(i).Name;
+                Text(x+14,y+48,location,15,Civic(i),Left,275);
                 Text(x+14,y+76,$"Врата {Atlas.Links[i].Length}    •    Станции {countSites[i]}    •    Путь {Atlas.Distance(ship.sector,i)}",14,dim,Left,279);
             }
         }

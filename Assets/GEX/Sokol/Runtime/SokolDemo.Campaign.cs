@@ -26,12 +26,14 @@ namespace Gex
         {
             string root=Application.isEditor && !string.IsNullOrEmpty(testDirectory)?
                 testDirectory:Path.Combine(Application.persistentDataPath,"GEX");
+            if(Observing)return Path.Combine(root,"Experiments",experiment+(automatic?".auto":".save"));
             return Path.Combine(root,automatic?"belts.auto":"belts.save");
         }
         public string CraftName => IsSokol ? "Сокол" : world.Flagship.Plan.name;
 
         void BeginCampaign()
         {
+            FindArchives();
             world=World.Found();
             flight.world=world;
             if(!Application.isBatchMode && !Application.isEditor && (File.Exists(Slot(true)) || File.Exists(Slot(true)+".bak")))
@@ -57,7 +59,7 @@ namespace Gex
         }
         public bool Store(bool automatic=false)
         {
-            if(enrolling || !activeSession || (automatic && (!autosave || Application.isBatchMode || Application.isEditor))) return false;
+            if(enrolling || !activeSession || (automatic && (Observing || !autosave || Application.isBatchMode || Application.isEditor))) return false;
             try
             {
                 Track();
@@ -83,7 +85,8 @@ namespace Gex
             { Report(status); return; }
             if(atAcademy)CloseBay();
             ReplaceSession(saved.world,saved.flight,saved.cockpit,saved.fraction,saved.disabled,saved.pendingBerth-1,saved.profiles);
-            if(world.pilot!=null && !world.pilot.departed && InPort && IsSokol)ShowBay();
+            if(!Observing && world.pilot!=null && !world.pilot.departed && InPort && IsSokol)ShowBay();
+            if(Observing){rate=0;hud.OpenHistory();}
             Report(status);
         }
         public void NewSession()=>Enroll(true);

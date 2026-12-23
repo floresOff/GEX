@@ -25,12 +25,17 @@ namespace Gex.Universe
                     winner.Remember("Представитель · "+Atlas.States[f]);
                 }
         }
-        void TrackTrade(int a,int b,int g,int quantity)
+        void TrackTrade(int a,int b,int g,int quantity,int paid)
         {
             var pair=Pair(a,b);
             if(pair==null) return;
-            pair.flow+=quantity*Price[g];
-            pair.net+=(pair.a==a ? 1 : -1)*quantity*Price[g];
+            var seller=nations[a];
+            var buyer=nations[b];
+            seller.exports+=paid;seller.exportDay+=paid;
+            buyer.imports+=paid;buyer.importDay+=paid;
+            if(pair.freeUntil>tick && pair.settlement>0)wars[pair.settlement-1].tradeUnderTerms+=paid;
+            pair.flow+=paid;
+            pair.net+=(pair.a==a ? 1 : -1)*paid;
             if(Vital(g)) pair.supply+=quantity;
         }
 
@@ -53,14 +58,18 @@ namespace Gex.Universe
             foreach(var t in treaties)
             {
                 if(t.dispute>0) { t.dispute--; continue; }
+                if(t.war!=0 || t.truce>tick || t.freeUntil>tick)continue;
                 int volume=Math.Min(25,Math.Abs(t.net)/900);
-                int local=t.a==Atlas.Rulers[storm] || t.b==Atlas.Rulers[storm] ? 15 : 0;
+                int local=t.a==rulers[storm] || t.b==rulers[storm] ? 15 : 0;
                 int score=volume+local+t.conflict*12+Roll(24);
                 if(score>pressure) { dispute=t; pressure=score; }
             }
             if(dispute!=null && pressure>=38) dispute.dispute=4;
             foreach(var pair in treaties)
             {
+                pair.trade=(pair.trade*11+pair.flow)/12;
+                pair.balance=(pair.balance*11+pair.net)/12;
+                pair.incidents=Math.Min(30,pair.incidents*5/6+pair.conflict);
                 int previously=pair.value;
                 string status=pair.Status;
                 int positive=0,total=0,yes=0;
@@ -77,14 +86,29 @@ namespace Gex.Universe
                 int change=Clamp(council/5+Math.Min(3,pair.flow/16000)-Math.Min(8,pair.conflict*2)+
                     Math.Min(3,pair.supply/20)+pair.talks*4+drift-pair.dispute*3,-17,13);
                 if(pair.value< -28 && pair.conflict==0 && pair.dispute==0) change=Math.Max(change,1);
-                pair.value=Clamp(previously+change,-90,90);
+                pair.value=pair.war>0?-78:Clamp(previously+change,-90,90);
+                if(pair.truce>tick && pair.war==0 && pair.rightsUntil<=tick)
+                    pair.value=Math.Max(-24,pair.value);
+                if(pair.value>=60 && !pair.alliance)
+                {
+                    pair.alliance=true;ledger.defensePacts++;
+                    Note(LandmarkEvent.Alliance,pair.a,pair.b,Atlas.Capitals[pair.a],
+                        Atlas.States[pair.a]+" и "+Atlas.States[pair.b]+" заключили союз. Оборот "+pair.trade+" кр.");
+                }
+                if(pair.alliance && pair.value<32)
+                {
+                    pair.alliance=false;
+                    Note(LandmarkEvent.Alliance,pair.a,pair.b,Atlas.Capitals[pair.a],
+                        Atlas.States[pair.a]+" и "+Atlas.States[pair.b]+" приостановили союз.");
+                }
                 pair.support=yes; pair.votes=total; pair.lastDecision=tick;
                 pair.reason=pair.talks>0 ? "Переговоры при участии пилота" : pair.dispute>0 ?
                     "Спор о транзите · перевес "+Math.Abs(pair.net)+" кр." : pair.conflict>0 ?
                     "Инциденты на трассах · "+pair.conflict : pair.supply>10 ?
                     "Гуманитарные рейсы · "+pair.supply+" ед." : pair.flow>0 ?
                     "Товарооборот · "+pair.flow+" кр." : "Пересмотр транзитного соглашения";
-                if(status!=pair.Status || Math.Abs(change)>=8 || pair.talks>0)
+                if(pair.war>0)pair.reason=wars[pair.war-1].motive;
+                else if(status!=pair.Status || Math.Abs(change)>=8 || pair.talks>0)
                     News(Atlas.States[pair.a]+" / "+Atlas.States[pair.b]+" · "+pair.Status+" · "+pair.reason,
                         Location(people[delegation[pair.a*3]]),-1,delegation[pair.a*3],4);
                 pair.net=pair.flow=pair.conflict=pair.supply=pair.talks=0;
@@ -99,7 +123,8 @@ namespace Gex.Universe
             if(tick<aidTime) return Say("Идут переговоры · "+(aidTime-tick)+" с");
             if(Cash<1600) return Say("Для переговоров нужно 1 600 кр.");
             Transfer(Player,pair.a,800); Transfer(Player,pair.b,800);
-            pair.talks+=2;
+            pair.talks+=2;pair.lastTalks=tick;
+            pair.strainA=Math.Max(0,pair.strainA-45);pair.strainB=Math.Max(0,pair.strainB-45);
             standing[pair.a]=Math.Min(100,standing[pair.a]+2); standing[pair.b]=Math.Min(100,standing[pair.b]+2);
             aidTime=tick+Day/2;
             for(int i=0;i<2;i++)
@@ -114,18 +139,26 @@ namespace Gex.Universe
         void Incident(Vessel v,Person p)
         {
             if(tick<v.nextIncident || v.Plan.duty==Duty.Escort) return;
-            int host=Atlas.Rulers[v.sector];
+            int host=rulers[v.sector];
             int risk=Threat(v,v.sector);
-            if(risk==0 || Roll(1400)>=risk) return;
+            int roll=Roll(1400);
+            if(roll>=risk || Intercept(v,roll))return;
             int damage=8+Roll(22);
             v.health=Math.Max(12,v.health-damage); v.wait=4+Roll(10);
             v.nextIncident=tick+90;
             p.hitSector=v.sector;p.carefulUntil=tick+Day;
             p.fatigue=Math.Min(100,p.fatigue+15);
             var pair=Pair(v.owner,host);
-            if(pair!=null) pair.conflict++;
+            // Weather damages hulls, but cannot create a diplomatic incident.
+            bool ambush=storm!=v.sector || roll>=76;
+            if(pair!=null && ambush)
+            {
+                pair.conflict++;
+                var ministry=nations[v.owner];
+                ministry.attacks[v.sector]=Math.Min(1200,ministry.attacks[v.sector]+12);
+            }
             ledger.incidents++;
-            p.Remember("Повреждение на переходе · "+Atlas.Names[v.sector]);
+            p.Remember((ambush?"Нападение у врат · ":"Магнитная буря · ")+Atlas.Names[v.sector]);
             News(v.CallSign+" · задержка на переходе, корпус "+v.health+"%",v.sector,-1,p.id,4);
         }
 
@@ -162,34 +195,48 @@ namespace Gex.Universe
             v.task=Activity.Returning; v.goal=goal;
         }
 
-        // Gate operators insure one another against a persistent trade deficit.
-        // Settle twice a day, between treasuries only. Even a hostile state may keep
-        // operating the civilian lanes. Existing contracts and player funds are untouched.
-        void SettleTransit()
+        // The invoice is paid only for an actual foreign crossing. The owner of a captured
+        // sector collects future tolls. Allied, military and humanitarian transits are exempt.
+        void TransitInvoice(Vessel v)
         {
-            long free=0;
-            for(int i=0;i<Atlas.Nations;i++) free+=Available(i);
-            long mean=free/Atlas.Nations;
-            if(mean<1) return;
-            long floor=mean*2/5;
-            for(int i=0;i<Atlas.Nations;i++)
+            int from=v.owner,to=rulers[v.sector];
+            var pair=Pair(from,to);
+            if(from!=Player && v.campaign==0 && v.Plan.duty!=Duty.Escort)
             {
-                int recipient=(i+tick/(Day/2))%Atlas.Nations;
-                long gap=floor-Available(recipient);
-                if(gap<=0) continue;
-                int donor=0;
-                for(int f=1;f<Atlas.Nations;f++)
-                    if(Available(f)>Available(donor)) donor=f;
-                long excess=Available(donor)-mean;
-                int amount=(int)Math.Min(Math.Min(excess/30,32000L),Math.Max(1L,gap/8));
-                if(amount<=0) continue;
-                Transfer(donor,recipient,amount);
-                clearing[donor]-=amount; clearing[recipient]+=amount;
-                ledger.transitPaid+=amount;
-                if(tick%(Day*5)==0)
-                    News("Страхование транзита · "+Atlas.States[donor]+" → "+Atlas.States[recipient]+" · "+amount+" кр.",
-                        Location(people[delegation[recipient*3]]),-1,delegation[recipient*3],4);
+                var state=nations[from];
+                state.traffic[v.sector]=Math.Min(10000,state.traffic[v.sector]+1);
             }
+            if(pair==null || v.campaign!=0 || v.passenger>=0 || Vital(v.goods))return;
+            if(pair.settlement>0 && pair.truce>tick)
+            {
+                var peace=wars[pair.settlement-1];
+                if(peace.claim==Claim.Security && peace.result==Settlement.Success && peace.sector==v.sector)
+                {peace.protectedTransits++;ledger.safeTransits++;}
+            }
+            if(pair.alliance || pair.freeUntil>tick || pair.war>0 || v.task==Activity.Escort)return;
+            int amount=1+v.Radius/8+Tariff(from,to)/3;
+            if(Available(from)<amount)return;
+            Transfer(from,to,amount);
+            v.profit-=amount;
+            nations[from].tollsPaid+=amount;nations[to].tollsTaken+=amount;
+            clearing[from]-=amount;clearing[to]+=amount;
+            ledger.transitPaid+=amount;ledger.tolls++;
+        }
+
+        // If a treasury is running down, officials hold back discretionary imports
+        // and sell excess stock sooner. This never changes the price of an existing order.
+        void Budget(Government state)
+        {
+            int f=state.id;
+            state.netChange=(int)(bank[f]-state.lastBalance);
+            state.lastBalance=bank[f];
+            state.netDay=state.exportDay-state.importDay;
+            int runway=Math.Max(1,state.importDay);
+            state.exportDay=state.importDay=0;
+            int floor=Math.Max(950000,runway*4);
+            int shortage=100-(int)Math.Min(100,Available(f)*100/floor);
+            int goal=Clamp(shortage*3/4+Clamp(-state.netDay/6000,-10,14),0,80);
+            state.thrift=(2*state.thrift+goal+2)/3;
         }
 
         void Climate()
@@ -206,12 +253,16 @@ namespace Gex.Universe
             {
                 for(int s=0;s<Atlas.Count;s++)
                 {
-                    protection[s]=Math.Max(0,protection[s]-7);
+                    protection[s]=Math.Max(protectedUntil[s]>tick?34:0,protection[s]-7);
                     int deprivation=100-sites[HomeCity(s)].condition;
-                    danger[s]=Clamp(danger[s]+Roll(7)-1+deprivation/30,8,90);
+                    int normal=IsCapital(s)?12:Atlas.OnRing(s)?22:36;
+                    if(protectedUntil[s]>tick)normal=Math.Max(8,normal-14);
+                    if(Front(s)!=null)normal+=50;
+                    if(storm==s)normal+=18;
+                    danger[s]=Clamp(danger[s]+Roll(7)-3+deprivation/35+(normal-danger[s])/9,8,90);
                 }
             }
-            if(tick%(Day/2)==0) { Council(); SettleTransit(); }
+            if(tick%(Day/2)==0)Council();
         }
     }
 }

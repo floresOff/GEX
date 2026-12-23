@@ -39,7 +39,7 @@ namespace Gex
         }
         void Portrait(Person p,float x,float y,float side)
         {
-            Headshot(p.portrait,x,y,side,p.followed?amber:Colors[p.origin]);
+            Headshot(p.portrait,x,y,side,p.followed?amber:Factions[p.faction]);
         }
         void Headshot(int portrait,float x,float y,float side,Color accent)
         {

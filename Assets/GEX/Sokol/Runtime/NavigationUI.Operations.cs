@@ -104,11 +104,15 @@ namespace Gex
             PairLine(x,238,b,"Казна",Money(sim.bank[faction]));
             PairLine(x,273,b,"Обязательства",Money(sim.reserved[faction]),amber);
             PairLine(x,308,b,"Свободно",Money(sim.Available(faction)),mint);
-            Head(x,364,"Страхование транзита",b);
-            long net=sim.clearing[faction];
-            PairLine(x,418,b,"Получено за вычетом взносов",(net>0?"+":"")+Money(net),net<0?amber:mint);
-            PairLine(x,456,b,"Выплаты по всей сети",Money(sim.ledger.transitPaid));
-            Copy(x,504,b,"Каждые полдня операторы врат сверяют счета. Если свободный бюджет падает ниже 40% среднего, участник с наибольшим запасом оплачивает часть дефицита. Страховка поддерживает перевозки при торговых спорах. Игрок в расчётах не участвует.",16,6,white);
+            var state=sim.nations[faction];
+            Head(x,359,"Торговля и переходы",b);
+            PairLine(x,407,b,"Вывоз товаров",Money(state.exports));
+            PairLine(x,438,b,"Ввоз товаров",Money(state.imports));
+            long net=state.tollsTaken-state.tollsPaid;
+            PairLine(x,469,b,"Сальдо сборов за переходы",(net>0?"+":"")+Money(net),net<0?amber:mint);
+            PairLine(x,500,b,"Снабжение флота за всё время",Money(state.militarySpend));
+            PairLine(x,531,b,"Приоритет совета",state.policy,cyan);
+            Copy(x,577,b,"Сбор за пересечение чужой границы получает тот, кто сейчас контролирует сектор. Для союзников, гуманитарных рейсов и сторон беспошлинного договора сбор отменён.",15,4,dim);
             Btn(x,End-57,b,"К решениям совета",()=>budgetNation=-1);
             Head(r,181,"Казначейства",317);
             for(int i=0;i<Atlas.Nations;i++)

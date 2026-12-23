@@ -132,6 +132,7 @@ namespace Gex
             _=>ship.assist?"СТАБИЛИЗАЦИЯ":"ДРЕЙФ"};
         void Pick(Destination choice,bool go)
         {
+            EndRoutePreview();
             game.autoDock=-1; if(choice.sector!=ship.target.sector){offset=0;FocusList(choice.sector);} ship.target=choice;
             if(ship.mode==Guidance.Pilot)ship.Cancel();
             if(go)game.SetCourse(choice);
@@ -297,7 +298,7 @@ namespace Gex
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
             overflowHint=null;
             if(game.atAcademy)Academy();else if(game.panelsOpen)PanelEditor();else if(game.deskOpen)Desk();else if(game.mapOpen)Map();else Hud();
-            PhotoButton();
+            if(ArchiveVisible)Archive();else PhotoButton();
             if(game.settingsOpen)Options();
             GUI.color=c;GUI.matrix=old;
         }
@@ -367,7 +368,7 @@ namespace Gex
                 Text(labelX,spot.y+36,label,16,amber,TextAnchor.MiddleCenter,bar-12);
                 if(Vector3.Dot(camera.transform.forward,ship.Forward)>.5f)FlightSight(ScreenPoint(nose));
             }
-            Box(25,23,290,74,Fade(ink,.86f));Box(25,23,4,74,Colors[ship.sector]);
+            Box(25,23,290,74,Fade(ink,.86f));Box(25,23,4,74,Civic(ship.sector));
             Text(44,45,"ПЕРЕСЕЧЕНИЕ    /    "+Code(ship.sector),14,dim);
             Text(44,75,Names[ship.sector].ToUpperInvariant(),24,white);
             WorldHud();

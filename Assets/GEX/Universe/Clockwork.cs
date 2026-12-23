@@ -16,16 +16,25 @@ namespace Gex.Universe
             tick++;
             Prospecting();
             Climate();
+            if(tick%Day==0)Strategy();
+            if(tick%30==0)ResolveFronts();
             Society();
             foreach(var s in sites) Industry(s);
             Requests();
             if(charter>0 && tick>=pickupDeadline && Flagship.passenger<0) CancelCharter(true);
             // Vary first mover fairly. A vessel created above gets the same saved ID on every run.
             BeginTraffic();
-            int first=tick%ships.Count;
-            for(int i=0;i<ships.Count;i++) Fleet(ships[(first+i)%ships.Count]);
+            var fleet=ActiveShips;
+            int first=tick%fleet.Count;
+            // Civilian movements may enlist a nearby patrol before it sets off on its own turn.
+            for(int pass=0;pass<2;pass++)
+                for(int i=0;i<fleet.Count;i++)
+                {
+                    var ship=fleet[(first+i)%fleet.Count];
+                    if((ship.Plan.duty==Duty.Escort)==(pass==1))Fleet(ship);
+                }
             if(tick%30==0) RecordPrices();
-            if(tick%Day==0) Investment();
+            if(tick%Day==0) {Investment();ChronicleDay();}
         }
 
         public long TotalMoney()
@@ -53,10 +62,13 @@ namespace Gex.Universe
         }
         public void Validate()
         {
+            VerifyPolitics();
+            VerifyAlmanac();
             Require(version==Format && tick>=0 && random!=0,"save header");
             Require(sites.Count>=Atlas.Count && sites.Count<=Atlas.Count*20 && ships.Count>0,"world size");
             Require(bank.Length==Player+1 && people.Count>0 && treaties.Count==Atlas.Nations*(Atlas.Nations-1)/2,"polities");
             Require(personalShip>=0 && personalShip<ships.Count && Flagship.owner==Player && Flagship.captain<0,"flagship");
+            Require(ships.Count-ledger.retirements==ActiveShips.Count,"active fleet index");
             Require(danger.Length==Atlas.Count && protection.Length==Atlas.Count,"sector data");
             ValidateBelts();
             for(int s=0;s<Atlas.Count;s++)Require(sites[s].sector==s,"missing main port");
@@ -71,7 +83,7 @@ namespace Gex.Universe
             Require(clearing.Length==Atlas.Nations,"transit accounts");
             long net=0;
             foreach(long transfer in clearing)net+=transfer;
-            Require(net==0 && ledger.transitPaid>=0,"transit insurance balance");
+            Require(net==0 && ledger.transitPaid>=0,"gate clearing balance");
             long[] due=new long[bank.Length];
             foreach(var s in sites)
             {
@@ -136,6 +148,16 @@ namespace Gex.Universe
                     if((v.route.lanes&(1<<i))!=0)Require(i+1<path.Length && Atlas.RingEdge(path[i],path[i+1]) && v.Radius<=16,"express lane");
                 }
                 if(v.captain>=0) Require(people[v.captain].ship==v.id,"duplicate captain");
+                Require(v.wing>=0 && v.wing<=ships.Count && v.escorted>=0 && v.escorted<=ships.Count &&
+                    (v.task==Activity.Escort)==(v.escorted>0) && (!v.formed || v.wing>0),"escort assignment");
+                if(v.escorted>0)Require(v.Plan.duty==Duty.Escort && ships[v.escorted-1].wing==v.id+1 &&
+                    v.captain>=0 && v.campaign==0 && v.wing==0 && v.dock<0,"escort");
+                if(v.wing>0)Require(ships[v.wing-1].escorted==v.id+1 && v.sector==ships[v.wing-1].sector &&
+                    (v.task==Activity.Ferry || v.task==Activity.Deliver) && v.captain>=0 && (Math.Abs(v.formationY)==96 || Math.Abs(v.formationY)==160),"convoy");
+                bool deployed=v.task==Activity.Mobilize || v.task==Activity.Deploy || v.task==Activity.Defend;
+                Require(deployed==(v.campaign>0) && (!deployed || v.campaign<=wars.Count &&
+                    v.Plan.duty==Duty.Escort && v.captain>=0 && v.goods<0 &&
+                    (wars[v.campaign-1].attacker==v.owner || wars[v.campaign-1].defender==v.owner)),"military order");
                 if(v.passenger>=0)
                 {
                     var traveller=people[v.passenger];

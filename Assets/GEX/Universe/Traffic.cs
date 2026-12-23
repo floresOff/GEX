@@ -24,11 +24,11 @@ namespace Gex.Universe
                 for(int i=0;i<traffic.Length;i++)traffic[i]=new List<Vessel>(24);
             }
             foreach(var local in traffic)local.Clear();
-            foreach(var v in ships)
+            foreach(var v in ActiveShips)
             {
                 if(!v.Active)continue;
                 v.last=v.pos;
-                v.sweep=0;
+                v.sweep=0;v.sweepHeight=0;
                 traffic[v.sector].Add(v);
             }
         }
@@ -110,14 +110,14 @@ namespace Gex.Universe
             }
             return false;
         }
-        bool LaneFree(Vessel v,Place point,float from,float to)
+        bool LaneFree(Vessel v,Place point,float from,float to,int direction,float height=0)
         {
             if(!Clear(v,point-v.pos,out _,out _))return false;
             var a=v.pos;
             for(int i=1;i<=CurveChecks;i++)
             {
                 float t=(float)i/CurveChecks;
-                var b=i==CurveChecks?point:GreatRing.Point(v.sector,GreatRing.Parameter(v.sector,from+(to-from)*t,v.rail),v.rail);
+                var b=i==CurveChecks?point:GreatRing.Point(v.sector,GreatRing.Parameter(v.sector,from+(to-from)*t,direction),direction)+Up*height;
                 foreach(var s in LocalStations(v.sector))
                     if(Intersects(a-s.pos,b-a,v.Radius+(s.id<Atlas.Count?155:103),out _))return false;
                 foreach(var other in traffic[v.sector])
@@ -266,6 +266,7 @@ namespace Gex.Universe
             v.launches++;
             traffic[next].Add(v);
             pilot.fatigue=Math.Min(100,pilot.fatigue+2);
+            TransitInvoice(v);
             Incident(v,pilot);
             return true;
         }
