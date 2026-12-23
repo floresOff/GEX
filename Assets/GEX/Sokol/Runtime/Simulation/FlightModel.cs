@@ -1,5 +1,5 @@
 using UnityEngine;
-using GreatRing=Gex.Universe.GreatRing;
+using Gex.Universe;
 using static Gex.SectorNetwork;
 
 namespace Gex
@@ -13,7 +13,8 @@ namespace Gex
         [System.NonSerialized] public Universe.World world;
         [System.NonSerialized] public float cruise=205, agility=1;
         [System.NonSerialized] public int engineSlots=2;
-        public float CruiseLimit(int engines)=>cruise*engines*.5f;
+        public bool Emergency=>world!=null && world.Flagship.fuel==0;
+        public float CruiseLimit(int engines)=>Emergency?Mathf.Min(48,cruise*engines*.5f):cruise*engines*.5f;
         public float ThrustRatio(int engines)=>agility*engines/Mathf.Max(1,engineSlots);
         public void SetAirframe(Universe.ShipPlan plan)
         {
@@ -187,7 +188,7 @@ namespace Gex
                     if(s.id>=Size)Bypass(s.pos.Vector(),150);
             direction=(direction+correction).normalized;
             float thrust=ThrustRatio(engines);
-            float travel=CruiseLimit(engines)*(agility>=.999f?335f/205:1);
+            float travel=CruiseLimit(engines)*(!Emergency && agility>=.999f?335f/205:1);
             Face(direction,dt,105*Mathf.Sqrt(agility));
             float desired=Mathf.Min(travel,Mathf.Sqrt(2*70*thrust*Mathf.Max(distance-standOff,0)));
             if(gate)desired=Mathf.Max(Mathf.Min(120,travel),desired);
@@ -204,9 +205,60 @@ namespace Gex
             velocity-=n*Mathf.Min(0,Vector3.Dot(velocity,n));
         }
 
+        public float DistanceTo(Destination targetPoint)
+        {
+            int s=sector;
+            float total=0;
+            var here=position;
+            for(int i=0;s!=targetPoint.sector && i<Size;i++)
+            {
+                int next=Step(s,targetPoint.sector);
+                total+=(here-Gate(s,next)).magnitude;
+                var entry=Gate(next,s);
+                here=entry-entry.normalized*145;
+                s=next;
+            }
+            return total+(here-targetPoint.Position).magnitude;
+        }
+        public void NearbyDeposits(int good,System.Collections.Generic.List<Deposit> list)
+        {
+            list.Clear();
+            if(world==null || !Goods.Raw(good))return;
+            foreach(var d in world.fields)
+                if(d.good==good && d.reserve>d.claimed)list.Add(d);
+            list.Sort((a,b)=>
+            {
+                int hops=Atlas.Distance(sector,a.sector)-Atlas.Distance(sector,b.sector);
+                if(hops!=0)return hops;
+                float aDist=DistanceTo(Destination.For(a)), bDist=DistanceTo(Destination.For(b));
+                return aDist==bDist?a.id-b.id:aDist.CompareTo(bDist);
+            });
+        }
+
+        public int FuelFor(Destination point)
+        {
+            if(world==null || (point.IsStation && world.dock>=0 &&
+                (point.kind==Landmark.Port?point.sector:point.id)==world.dock))return 0;
+            var vessel=world.Flagship;
+            return Mathf.CeilToInt((DistanceTo(point)*1.12f+vessel.spentRange)/vessel.Plan.rangePerUnit);
+        }
+
         public void Advance(float dt,float power,Vector3 turn,Vector2 strafe,bool burn,bool brake,int engines)
         {
             if(dt<=0)return;
+            var previous=position;
+            int region=sector;
+            bool express=mode==Guidance.Highway;
+            bool burnNow=burn && !Emergency && boost>0 && !brake;
+            bool coasting=mode==Guidance.Manual && !assist && !burnNow && !brake && power==0 && strafe.sqrMagnitude==0;
+            Integrate(dt,power,turn,strafe,burn && !Emergency,brake,engines);
+            if(world==null || coasting || engines==0)return;
+            float distance=region==sector?(position-previous).magnitude:velocity.magnitude*dt;
+            world.Burn(world.Flagship,distance*(express?Universe.World.RailRate:burnNow?Universe.World.BoostRate:1));
+        }
+
+        void Integrate(float dt,float power,Vector3 turn,Vector2 strafe,bool burn,bool brake,int engines)
+        {
             if(ringTimeout>0)ringTimeout=Mathf.Max(0,ringTimeout-dt);
             if(engines==0){helm.Center();Cancel(true);velocity=Vector3.zero;angular=Vector3.zero;return;}
             var command=helm.Command();
@@ -243,12 +295,14 @@ namespace Gex
                 else if(assist)
                 {
                     var desired=Forward*(boosting?limit*2.7f:throttle)+local*(75*Mathf.Sqrt(thrust));
+                    if(Emergency)desired=Vector3.ClampMagnitude(desired,limit);
                     velocity=Vector3.MoveTowards(velocity,desired,(boosting?212:96)*thrust*dt);
                 }
                 else
                 {
+                    float velocityBefore=velocity.magnitude;
                     velocity+=((boosting?2.45f:power)*Forward+local*.75f)*(96*thrust*dt);
-                    velocity=Vector3.ClampMagnitude(velocity,limit*2.7f);
+                    velocity=Vector3.ClampMagnitude(velocity,Emergency?Mathf.Max(limit,velocityBefore):limit*2.7f);
                     throttle=Vector3.Dot(velocity,Forward);
                 }
                 position+=velocity*dt;

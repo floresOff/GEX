@@ -39,6 +39,7 @@ namespace Gex.Universe
                 foreach (var ship in Plans.Ships) SetDemand(needs,ship.parts);
                 for(int g=0;g<Count;g++) if(needs[g]>0) needs[g]=Math.Max(Reserve[g],needs[g]+needs[g]/2);
             }
+            if(Pump(s))needs[Fuel]=s.kind==Site.Depot ? 510 : s.kind==Site.FuelWorks ? 380 : 290;
             foreach(var r in s.Plan.lines)
             {
                 needs[r.product]=Math.Max(Reserve[r.product],r.batch*3);
@@ -50,7 +51,7 @@ namespace Gex.Universe
         {
             if(s.Building || s.paused) return 0;
             int free=s.Free(g);
-            if(s.kind==Site.Port) return Math.Max(0,free-s.target[g]/8);
+            if(s.kind==Site.Port || s.kind==Site.Depot) return Math.Max(0,free-s.target[g]/8);
             if(!Produces(s,g)) return 0;
             return Math.Max(0,free-(Uses(s,g) ? 2 : 0));
         }
@@ -137,7 +138,7 @@ namespace Gex.Universe
 
         public bool LoadModule(int g,bool install)
         {
-            if(dock<0 || g<Engine || g>=Count) return Say("Оснащение меняют в доке");
+            if(dock<0 || !Hardware(g)) return Say("Оснащение меняют в доке");
             if(install)
             {
                 if(cargo[g]<1) return Say("Сначала приобрети модуль");

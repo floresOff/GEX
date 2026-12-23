@@ -21,6 +21,7 @@ public class LivingWorldTests
         float speedAfterOneSecond=0;
         foreach(Hull hull in Enum.GetValues(typeof(Hull)))
         {
+            FuelTests.FreshTank(world);
             var f=new FlightModel {world=world};
             var plan=Plans.For(hull);
             f.SetAirframe(plan);
@@ -44,6 +45,7 @@ public class LivingWorldTests
         var world=World.Found();
         foreach(var site in world.sites)
         {
+            FuelTests.FreshTank(world);
             var f=new FlightModel { sector=(site.sector+4)%Atlas.Count, world=world };
             f.Navigate(Destination.For(site));
             int allowed=1000*(Atlas.Distance(f.sector,site.sector)+1);
@@ -55,6 +57,7 @@ public class LivingWorldTests
         }
         foreach(var field in world.fields)
         {
+            FuelTests.FreshTank(world);
             var f=new FlightModel {sector=field.sector,world=world};
             f.Navigate(Destination.For(field));
             for(int i=0;i<2200 && f.mode==Guidance.Pilot;i++)f.Advance(.02f,0,Vector3.zero,Vector2.zero,false,false,2);

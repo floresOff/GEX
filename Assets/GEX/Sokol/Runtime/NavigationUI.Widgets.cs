@@ -25,9 +25,9 @@ namespace Gex
             {
                 Readout.Hold=>volume/(float)sim.Capacity, Readout.Reserve=>boost,
                 Readout.Health=>sim.Flagship.health*.01f,Readout.Navigation=>range/(Radius*2),
-                Readout.Danger=>danger*.01f,_=>Mathf.Abs(speed)/max
+                Readout.Fuel=>sim.Flagship.Fill*.01f,Readout.Danger=>danger*.01f,_=>Mathf.Abs(speed)/max
             };
-            bool urgent=(id==Readout.Health && sim.Flagship.health<40) || (id==Readout.Reserve && boost<.17f) ||
+            bool urgent=(id==Readout.Fuel && sim.Flagship.Fill<=15) || (id==Readout.Health && sim.Flagship.health<40) || (id==Readout.Reserve && boost<.17f) ||
                 (id==Readout.Danger && danger>70) || (id==Readout.Hold && sim.Room<2);
             if(urgent)color=bad;
             string display=id switch
@@ -86,9 +86,13 @@ namespace Gex
             glass.Label(area.xMax-7,Y(.107f),b*.33f-6,unit,14,dim,1);
             switch(id)
             {
+                case Readout.Fuel:
+                    Large(.385f,display,28);Bar(.54f,fraction,color);
+                    Small(.69f,(sim.Flagship.Range*.001f).ToString("0.#")+" км",white);
+                    Small(.87f,"ЗАПРАВКИ",color,14);break;
                 case Readout.Flight:
                     Large(.412f,display,31);Bar(.582f,fraction,speed<0?amber:color);
-                    Pair(.766f,"ФОРСАЖ",Mathf.RoundToInt(boost*100)+"%",boost<.17f?amber:white);
+                    Pair(.755f,"БАК",sim.Flagship.Fill+"%",sim.Flagship.Fill<=15?bad:white);
                     Bar(.89f,boost,mint);break;
                 case Readout.Hold:
                     Large(.413f,display,24);Bar(.57f,fraction,color);
@@ -210,7 +214,7 @@ namespace Gex
                 string key=entry.widget switch
                 {
                     Readout.Reserve=>"Ф",Readout.Health=>"К",Readout.Hold=>"Т",Readout.Navigation=>"М",
-                    Readout.Danger=>"!",_=>"V"
+                    Readout.Fuel=>"Б",Readout.Danger=>"!",_=>"V"
                 };
                 glass.Label(area.center.x,area.y+13,area.width-4,key,16,color,.5f);
                 for(int i=0;i<12;i++)

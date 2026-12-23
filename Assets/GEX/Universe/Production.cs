@@ -33,6 +33,7 @@ namespace Gex.Universe
             if(s.kind==Site.City) return "Снабжение · "+s.condition+"%";
             if(s.kind==Site.Yard) return "Свободный стапель";
             if(s.kind==Site.Port) return "Приём и отгрузка";
+            if(s.kind==Site.Depot)return "Топливо · "+s.Free(Fuel)+" ед.";
             for(int i=0;i<s.Plan.lines.Length;i++)
                 if(s.stock[s.Plan.lines[i].product]+s.Plan.lines[i].batch<=s.target[s.Plan.lines[i].product]) return "Производство";
             return "Склад заполнен";

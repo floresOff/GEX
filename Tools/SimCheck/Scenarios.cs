@@ -90,6 +90,62 @@ static class Scenarios
         Console.WriteLine("OK 24 graduation paths, independent identity, local job, father and fittings");
     }
 
+    static void CheckFuel()
+    {
+        var world=World.Graduate("Ада Рид","Полярная",0,0,5);
+        var p=world.Flagship;
+        var city=world.sites[world.dock];
+        int full=p.Plan.tank, range=p.Plan.rangePerUnit;
+        long baseline=world.TotalMoney(), inventory=world.Inventory(Fuel), cash=world.Cash;
+        Check(full==p.fuel && !world.Refuel(),"no paid overfill");
+        world.Burn(p,range/2);
+        Check(p.fuel==full && p.spentRange>0 && p.Fill<100,"fractional burn");
+        world.Burn(p,range*3-range/2);
+        Check(p.fuel==full-3 && world.Inventory(Fuel)==inventory-3,"tank conservation");
+        int stock=city.stock[Fuel];
+        int amount=world.FuelQuote(city,p,12,out int quote);
+        Check(amount==3 && quote>0 && world.Refuel(12) && world.Cash==cash-quote &&
+            world.TotalMoney()==baseline && city.stock[Fuel]==stock-amount && world.Inventory(Fuel)==inventory-3,"physical pump and quote");
+        world.Validate();
+        world.Burn(p,range*1000);
+        Check(p.fuel==0 && p.spentRange==0 && p.Range==0,"empty tank");
+        city.paused=true;
+        Check(!world.Refuel() && world.FuelStop(p)!=city,"offline pump");
+        city.paused=false;
+        Check(world.Refuel(6) && p.fuel==6,"partial refill");
+        var port=world.sites.Find(s=>s.kind==Site.Port && world.Supply(s,Fuel)>2);
+        Visit(world,port);
+        Check(world.Trade(port.id,Fuel,2,true),world.message);
+        world.Undock();
+        Check(!world.Refuel() && world.UseCanisters() && p.fuel==8 && world.cargo[Fuel]==0,"reserve from cargo");
+        var seam=world.fields.First(f=>f.good==Oil);
+        p.sector=seam.sector; p.pos=seam.pos;
+        Check(!world.Mine(seam.id),"ordinary gun cannot mine hydrocarbons");
+        world.Validate();
+
+        var mine=World.Found(7025);
+        var yard=mine.sites[5];
+        Check(mine.OrderShip(yard.id,Hull.Prospector),"commission oil miner");
+        for(int i=0;i<650 && yard.Ordered;i++)mine.Step();
+        Visit(mine,yard);
+        var vessel=mine.ships.First(v=>v.owner==World.Player && v.hull==Hull.Prospector);
+        Check(mine.TakeHelm(vessel.id) && vessel.fittings[Probe]==1 && vessel.fuel==vessel.Plan.tank/2,"commissioning and first fill");
+        Check(mine.LoadModule(Probe,false),"detach thermal probe");
+        mine.Undock();
+        seam=mine.fields.First(f=>f.good==Oil && f.sector==vessel.sector);
+        vessel.pos=seam.pos;
+        Check(!mine.Mine(seam.id),"probe is required");
+        Visit(mine,yard);Check(mine.LoadModule(Probe,true),"fit thermal probe");
+        mine.Undock();vessel.pos=seam.pos;
+        Check(mine.Mine(seam.id) && mine.cargo[Oil]==5,"probe harvest");
+        mine.Advance(240);mine.Validate();
+        Check(mine.ledger.made[Distillate]>0 && mine.ledger.made[Fuel]>0 && mine.ledger.made[Probe]>0 &&
+            mine.ledger.used[Fuel]>0 && mine.ledger.fills>0,"produced fuel and mining equipment");
+        Check(mine.ledger.made[Distillate]*6==mine.ledger.processed[Oil]*5 &&
+            mine.ledger.made[Fuel]==mine.ledger.processed[Distillate]*10,"refining ratios");
+        Console.WriteLine("OK oil mining, refinery, fuel synthesis, yards, pumps, cargo and tank ledger");
+    }
+
     public static void CheckAll()
     {
         for(int p=0;p<Atlas.Count;p++)
@@ -107,6 +163,7 @@ static class Scenarios
         for(int g=0;g<Count;g++)
             Check(Raw(g) || Plans.Source(g)>=0,"source "+Name[g]);
         CheckGraduation();
+        CheckFuel();
         CheckPassages();
         var w=World.Found();
         w.Validate();

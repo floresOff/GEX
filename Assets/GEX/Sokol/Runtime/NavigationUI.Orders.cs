@@ -53,7 +53,7 @@ namespace Gex
             Head(x,494,"Назначение",b);
             if(spec.lines.Length==0)
             {
-                Copy(x,551,b,plan==Site.Yard?"Производит корабли из секций и готовых модулей. Свой стапель не берёт плату за сборку.":plan==Site.City?
+                Copy(x,551,b,plan==Site.Yard?"Производит корабли из секций и готовых модулей. Свой стапель не берёт плату за сборку.":plan==Site.Depot?"Закупает топливо у заводов и продаёт его пилотам. Деньги проходят по счёту владельца.":plan==Site.City?
                     "Принимает переселенцев, получает плату за проживание. Нужны еда, вода, энергия, медикаменты и ремонт.":"Покупает товары для хранения и перепродажи. Склад доступен вашим кораблям.",16,4,white);
             }
             else
@@ -220,7 +220,7 @@ namespace Gex
                 Sectors(r,258,317,id=>Check(sim.Assign(v.id,v.hold,id,v.restrictGood)),v.restrictSector);
                 Btn(r,417,317,"Все секторы",()=>Check(sim.Assign(v.id,v.hold,-1,v.restrictGood)),v.restrictSector<0);
                 PairLine(r,486,317,"Район",v.restrictSector<0?"Любой":Names[v.restrictSector]);
-                if(v.Plan.duty==Duty.Trade || v.Plan.duty==Duty.Ore || v.Plan.duty==Duty.Gas)
+                if(v.Plan.duty==Duty.Trade || v.Plan.duty==Duty.Ore || v.Plan.duty==Duty.Gas || v.Plan.duty==Duty.Oil)
                 {
                     Text(r,532,"Специализация",16,white);
                     Btn(r,557,317,v.restrictGood<0?"Все грузы   ›":Goods.Name[v.restrictGood]+"   ›",()=>
@@ -228,6 +228,7 @@ namespace Gex
                         int g=v.restrictGood+1;
                         if(v.Plan.duty==Duty.Ore)g=g<Goods.Ore?Goods.Ore:g>Goods.Crystal?-1:g;
                         if(v.Plan.duty==Duty.Gas)g=g<=0?Goods.Gas:-1;
+                        if(v.Plan.duty==Duty.Oil)g=g<=0?Goods.Oil:-1;
                         if(g>=Goods.Count)g=-1;
                         Check(sim.Assign(v.id,v.hold,v.restrictSector,g));
                     });
@@ -242,17 +243,20 @@ namespace Gex
                 return;
             }
             Head(r,181,"Оснащение",317);
-            for(int i=Goods.Engine;i<Goods.Count;i++)
+            for(int i=Goods.Engine;i<=Goods.Probe;i++)
             {
                 int item=i,installed=v.fittings[i];
-                float y=220+(i-Goods.Engine)*49;
+                float y=219+(i-Goods.Engine)*43;
                 Text(r,y+18,Goods.Name[i],15,white,Left,164);
                 Text(r+193,y+18,installed.ToString(),16,installed>0?mint:dim,RightAlign,41);
                 if(!helm)continue;
                 Btn(r+209,y,49,"−",game.InPort && installed>(item==Goods.Engine?1:0) && sim.Room>=Goods.Size[item]?()=>game.Fit(item,false):null,false,36,cyan,20);
                 Btn(r+265,y,49,"+",game.InPort && sim.cargo[i]>0?()=>game.Fit(item,true):null,false,36,cyan,20);
             }
-            if(helm)Copy(r,637,318,"В доке модули можно снять в трюм и установить обратно. Купи бур или газосборник на заводе горного оборудования.",15,4);
+            PairLine(r,627,317,"Топливо",FuelGauge(v),v.Fill<=15?bad:mint);
+            Gauge(r,652,317,v.Fill*.01f,mint);
+            if(helm)Btn(r,End-57,317,"Y    Заправки",game.FuelAction);
+            else PairLine(r,End-42,317,"Запас хода",(v.Range*.001f).ToString("0.#")+" км");
         }
     }
 }

@@ -371,6 +371,7 @@ namespace Gex
             Text(44,45,"ПЕРЕСЕЧЕНИЕ    /    "+Code(ship.sector),14,dim);
             Text(44,75,Names[ship.sector].ToUpperInvariant(),24,white);
             WorldHud();
+            FuelHud();
             InstrumentTips();
             Box(w-472,20,126,42,QuickMap()?Fade(cyan,.25f):Fade(ink,.9f));
             Text(w-409,42,"M    КАРТА",16,cyan,TextAnchor.MiddleCenter);

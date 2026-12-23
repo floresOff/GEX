@@ -61,7 +61,7 @@ namespace Gex
         {
             if(rot.Equals(default(Quaternion)))rot=Quaternion.identity;
             if(!batches.TryGetValue(mat,out var list)) batches.Add(mat,list=new());
-            list.Add(new CombineInstance { mesh=type==PrimitiveType.Cube && (mat==rock || mat==frost || mat==quartz) ? mineral : Shape(type),transform=Matrix4x4.TRS(pos,rot,scale) });
+            list.Add(new CombineInstance { mesh=type==PrimitiveType.Cube && (mat==pitch || mat==rock || mat==frost || mat==quartz) ? mineral : Shape(type),transform=Matrix4x4.TRS(pos,rot,scale) });
         }
         void Rod(Material mat,Vector3 a,Vector3 b,float w)
         {

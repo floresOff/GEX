@@ -9,7 +9,7 @@ namespace Gex
     // Width first. The same slot dimensions drive the actual console and its editor.
     public enum PaneShape { Square, Tall, Vertical, Wide, Cinema, Strip, Standard }
     public enum Readout { Flight, Radar, Hold, Navigation, Traffic, Modules, Job, Market,
-        Reserve, Health, Danger, Clock, Drift, Deposit, Power, Blank }
+        Reserve, Health, Danger, Clock, Drift, Deposit, Power, Fuel, Blank }
 
     public readonly struct PanelSlot
     {
@@ -25,7 +25,7 @@ namespace Gex
         }
         public bool Accepts(Readout widget) => (uint)widget<=(uint)Readout.Blank && (!Slim ||
             widget==Readout.Flight || widget==Readout.Hold || widget==Readout.Reserve ||
-            widget==Readout.Health || widget==Readout.Danger || widget==Readout.Navigation || widget==Readout.Blank);
+            widget==Readout.Health || widget==Readout.Danger || widget==Readout.Navigation || widget==Readout.Fuel || widget==Readout.Blank);
     }
 
     public sealed class Dashboard
@@ -35,7 +35,7 @@ namespace Gex
         public static readonly float[] RatiosNumeric={1,2f/3,.2f,1.5f,16f/9,5,4f/3};
         public static readonly float[] Ranges={500,1000,1450,3000,6000};
         public static readonly string[] Widgets={"Пилотаж","Радар","Трюм","Маршрут","Трафик","Оснащение",
-            "Рейс","Цена товара","Форсаж","Корпус","Опасность","Время","Снос","Месторождение","Системы","Выключить"};
+            "Рейс","Цена товара","Форсаж","Корпус","Опасность","Время","Снос","Месторождение","Системы","Топливо","Выключить"};
         public readonly string name;
         public readonly PanelSlot[] slots;
 
@@ -83,7 +83,7 @@ namespace Gex
         };
         public static int Standard(Hull hull)=>hull switch
         {
-            Hull.Rock or Hull.Gas=>1,Hull.Courier=>7,Hull.Freighter=>2,Hull.Heavy=>4,
+            Hull.Rock or Hull.Gas or Hull.Prospector=>1,Hull.Courier=>7,Hull.Freighter=>2,Hull.Heavy=>4,
             Hull.Liner=>3,Hull.Builder=>7,Hull.Corvette or Hull.Destroyer=>5,Hull.Carrier=>6,_=>0
         };
     }
@@ -115,6 +115,7 @@ namespace Gex
             p.SetLayout(Dashboard.Standard(ship.hull));
             if(ship.hull==Hull.Builder)p.screens[2]=new ScreenSetup(Readout.Modules);
             if(ship.hull==Hull.Gas)p.screens[2].product=Goods.Gas;
+            if(ship.hull==Hull.Prospector)p.screens[2].product=Goods.Oil;
             if(ship.hull==Hull.Destroyer)p.screens[2]=new ScreenSetup(Readout.Modules);
             return p;
         }

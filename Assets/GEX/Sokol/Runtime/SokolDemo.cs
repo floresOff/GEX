@@ -132,6 +132,8 @@ namespace Gex
         {
             int engines=Count(engine);
             int sector=flight.sector;
+            int fuelMark=world.Flagship.Fill;
+            bool hadFuel=!flight.Emergency;
             var old=flight.mode;
             flight.gaze=view.transform.forward;
             if(engines>0 && !brake && strafe.sqrMagnitude==0)flight.CaptureRing(flight.gaze);
@@ -156,7 +158,9 @@ namespace Gex
                     Berth();
                 else Say("Точка достигнута");
             }
-            if(flight.mode!=Guidance.Pilot) autoDock=-1;
+            if(flight.mode!=Guidance.Pilot)autoDock=-1;
+            if(fuelMark>15 && world.Flagship.Fill<=15)Say("Остаток топлива 15% · Y  заправка");
+            if(flight.Emergency && hadFuel)Say("Резервный привод · 48 м/с · Y  заправка");
         }
 
         public void Pulse()
@@ -319,6 +323,7 @@ namespace Gex
                 else hud.InputSettings();
                 return;
             }
+            if(Tap(Key.Y) && !mapOpen){FuelAction();return;}
             if(Tap(Key.M)){Map(!mapOpen);return;}
             if(Tap(Key.B)) { Desk(!deskOpen); return; }
             if(deskOpen)
@@ -361,6 +366,7 @@ namespace Gex
                 if(cockpit && hud.QuickFocus()){FocusPanel();return;}
                 if(cockpit && hud.QuickEditor()){Configure();return;}
                 if(hud.QuickDesk()){Desk(true);return;}
+                if(hud.QuickFuel()){FuelAction();return;}
                 if(hud.QuickAction()){if(nearestField>=0 && nearestStation<0 && !InPort)Mine();else Berth();return;}
                 if(hud.QuickMap()){Map(true);return;}
                 if(hud.QuickSettings()){Settings(true);return;}

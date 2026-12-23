@@ -11,8 +11,8 @@ namespace Gex
     // One retained hit map per repaint. Dispatch only on an input frame, never from Layout or Repaint.
     public sealed partial class NavigationUI
     {
-        enum Page { Overview, Sector, Market, Freight, Build, Yards, Fleet, Citizens, Council }
-        static readonly string[] Tabs={"Обзор","Секторы","Рынок","Заявки","Стройки","Верфи","Флот","Жители","Совет"};
+        enum Page { Overview, Sector, Market, Freight, Build, Yards, Fleet, Citizens, Council, Fuel }
+        static readonly string[] Tabs={"Обзор","Секторы","Рынок","Заявки","Стройки","Верфи","Флот","Жители","Совет","Заправки"};
         readonly Color mint=new Color32(95,235,180,255), bad=new Color32(255,132,107,255),
             paper=new Color32(12,24,39,249), tint=new Color32(19,37,54,252), faint=new Color32(39,60,78,255);
         readonly List<(Rect area,Action run)> clicks=new();
@@ -254,6 +254,7 @@ namespace Gex
                 bool hover=Hit(x,80,tab,50,()=>
                 {
                     if(index==(int)Page.Sector) {OpenSector(ship.sector); if(game.InPort)selected=sim.dock; }
+                    else if(index==(int)Page.Fuel) OpenFuel();
                     else if(index==(int)Page.Market) Inspect(game.InPort?sim.dock:ship.sector);
                     else { Go((Page)index); if(page==Page.Citizens){personMode=0;crewSite=crewShip=-1;person=Mathf.Max(0,person); scroll[0]=Mathf.Max(0,person-2);} }
                 });
@@ -275,6 +276,7 @@ namespace Gex
                 case Page.Fleet: Fleet();break;
                 case Page.Citizens: Citizens();break;
                 case Page.Council: Council();break;
+                case Page.Fuel: FuelBoard();break;
             }
             bool notice=Time.unscaledTime<game.feedbackUntil && game.feedback.Length>0;
             string status=game.InPort?"В доке   /   "+sim.sites[sim.dock].name:ship.mode==Guidance.Pilot?"Автопилот   /   "+ship.target.Title:"В полёте   /   "+Names[ship.sector];

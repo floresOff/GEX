@@ -31,7 +31,13 @@ public class GraduationTests
             Assert.AreEqual(1,w.locker[Goods.Gun]);
             Assert.AreEqual(1,w.locker[Goods.Engine]);
             Assert.AreEqual(0,w.locker[Goods.Shield]);
-            Assert.IsTrue(w.jobs.Any(c=>w.sites[c.site].sector==w.Flagship.sector && c.quantity==8 && !c.taken));
+            var job=w.jobs.First(c=>w.sites[c.site].sector==w.Flagship.sector && c.quantity==8 && !c.taken);
+            var fields=new System.Collections.Generic.List<Deposit>();
+            var flight=new FlightModel {world=w,sector=w.Flagship.sector,position=w.Flagship.pos.Vector()};
+            flight.NearbyDeposits(job.good,fields);
+            Assert.AreEqual(w.Flagship.sector,fields[0].sector);
+            Assert.GreaterOrEqual(fields[0].reserve-fields[0].claimed,8);
+            Assert.AreEqual(0,flight.FuelFor(Destination.For(w.sites[w.dock])));
             w.Validate();
         }
         Assert.IsFalse(Pilot.ValidName("   "));

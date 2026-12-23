@@ -33,7 +33,7 @@ namespace Gex
             }
             return -1;
         }
-        int Rows=>Mathf.Max(4,(int)((h-622)/32));
+        int Rows=>Mathf.Max(4,(int)((h-653)/32));
         const int ObjectTop=412;
 
         List<Destination> Local(int sector)
@@ -239,9 +239,12 @@ namespace Gex
                 Circle(new Vector2(32,y+16),4,selected?amber:dim,d.IsGate?12:d.IsStation?6:4);
                 Text(49,y+16,d.Title,15,selected?amber:white,TextAnchor.MiddleLeft,Side-61);
             }
-            Text(22,h-202,ship.target.Title,18,amber,TextAnchor.MiddleLeft,Side-36);
+            Text(22,h-230,ship.target.Title,18,amber,TextAnchor.MiddleLeft,Side-36);
             int hops=Atlas.Distance(ship.sector,ship.target.sector);
-            Text(22,h-174,hops==0?Distance((ship.position-ship.target.Position).magnitude):"Переходов до сектора   "+hops,15,white);
+            Text(22,h-204,hops==0?Distance((ship.position-ship.target.Position).magnitude):"Переходов до сектора   "+hops,15,white);
+            int reserve=ship.FuelFor(ship.target);
+            int tank=sim.Flagship.fuel;
+            Text(22,h-177,reserve>tank?$"Мало топлива · {reserve} / {tank} ед.":$"Топливо · путь {reserve} / бак {tank} ед.",15,reserve>tank?bad:mint,Left,Side-30);
             Box(16,h-154,Side-32,42,cyan);
             Text(Side/2,h-133,ship.mode==Guidance.Pilot?"G    ОТКЛЮЧИТЬ":"G    АВТОПИЛОТ",17,ink,TextAnchor.MiddleCenter);
             Box(16,h-105,Side-32,42,Fade(cyan,.13f));

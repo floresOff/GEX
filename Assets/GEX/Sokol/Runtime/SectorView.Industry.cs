@@ -11,7 +11,7 @@ namespace Gex
         readonly Dictionary<int,GameObject> prototypes=new();
         readonly Dictionary<int,GameObject> craft=new(), facilities=new();
         readonly List<int> remove=new();
-        Material frost, quartz, mist, hazard;
+        Material frost, quartz, pitch, mist, hazard;
         readonly Material[] paint=new Material[Atlas.Nations+1], lights=new Material[Atlas.Nations+1];
         Mesh mineral;
         int seenTick=-1, player=-1, stationCount;
@@ -29,6 +29,7 @@ namespace Gex
             mist=new Material(Resources.Load<Shader>("DriftGas"));
             owned.Add(mist);
             frost=Paint(baseMat,new Color32(151,213,236,255));
+            pitch=Paint(baseMat,new Color32(42,38,47,255));
             quartz=Paint(baseMat,new Color32(181,124,224,255));
             hazard=Paint(route,new Color(2,.36f,.04f));
             mineral=RockMesh();
@@ -88,13 +89,24 @@ namespace Gex
                     }
                     continue;
                 }
-                var mat=d.good==Goods.Crystal ? quartz : d.good==Goods.Ice ? frost : rock;
+                var mat=d.good==Goods.Crystal ? quartz : d.good==Goods.Ice ? frost : d.good==Goods.Oil ? pitch : rock;
                 for(int i=0;i<51;i++)
                 {
                     var p=c+new Vector3(F()-.5f,(F()-.5f)*.6f,F()-.5f)*570;
                     float a=8+F()*41;
                     var q=Quaternion.Euler(F()*270,F()*270,F()*270);
                     Part(mat,p,new Vector3(a*1.3f,a,.85f*a),q);
+                    if(d.good==Goods.Oil)
+                    {
+                        // Amber mineral veins break up the black shale on the sunlit face.
+                        for(int j=0;j<3;j++)
+                        {
+                            var seam=q*Quaternion.Euler(0,0,23+j*39);
+                            var tip=p+seam*Vector3.right*a*.43f;
+                            Part(orange,tip,new Vector3(a*.38f,a*.109f,a*.15f),seam);
+                            if(i%5==1)Part(hazard,tip+seam*Vector3.right*a*.18f,Vector3.one*a*.063f,seam);
+                        }
+                    }
                     if(d.good==Goods.Crystal)
                         for(int j=0;j<3;j++)
                             Part(j==1?lights[2]:quartz,p+q*new Vector3(j-1,2,0)*a*.18f,new Vector3(a*.12f,a*.78f,a*.15f),
@@ -209,6 +221,45 @@ namespace Gex
                                 Part(s.kind==Site.Solar ? glass : paint[3],panel+Vector3.forward*j*10.8f,
                                     new Vector3(17,1.55f,10));
                             Part(line,panel+Vector3.forward*50,new Vector3(17,1.9f,1.6f));
+                        }
+                    }
+                    break;
+                case Site.Refinery:
+                case Site.FuelWorks:
+                case Site.Depot:
+                    bool tower=s.kind==Site.Refinery;
+                    bool pump=s.kind==Site.Depot;
+                    int count=tower?4:pump?3:6;
+                    Ring(c,Quaternion.Euler(90,0,0),43,4,steel,orange,24);
+                    for(int i=0;i<count;i++)
+                    {
+                        var q=Quaternion.Euler(0,i*360f/count,0);
+                        var p=q*Vector3.forward*43;
+                        int h=tower?43+i*7:pump?18:32;
+                        int width=tower?14:pump?31:24;
+                        Rod(plate,c,p,9);
+                        Part(i%2==0?white:plate,p,new Vector3(width,h,width),q,PrimitiveType.Cylinder);
+                        for(int j=-1;j<=1;j+=2)
+                        {
+                            var end=p+Vector3.up*(j*h);
+                            Part(steel,end,new Vector3(width,width*.62f,width),q,PrimitiveType.Sphere);
+                            Part(orange,end-Vector3.up*(j*6),new Vector3(width+1,3,width+1),q,PrimitiveType.Cylinder);
+                            Part(hazard,end-Vector3.up*(j*10),new Vector3(width+1,.65f,width+1),q,PrimitiveType.Cylinder);
+                            Rod(steel,end,Vector3.up*(j*36),3.7f);
+                        }
+                        if(tower)
+                        {
+                            Part(steel,p+Vector3.up*(h+9),new Vector3(5,8,5),q,PrimitiveType.Cylinder);
+                            Part(hazard,p+Vector3.up*(h+17),new Vector3(4,1,4),q,PrimitiveType.Cylinder);
+                        }
+                        if(pump)
+                        {
+                            var arm=q*Quaternion.Euler(0,60,0);
+                            var end=arm*Vector3.forward*84;
+                            Rod(white,c,end,6);
+                            Rod(line,Vector3.up*4,end+Vector3.up*4,2);
+                            Part(plate,end,new Vector3(22,9,16),arm);
+                            Part(hazard,end+Vector3.up*5,new Vector3(22,1,16),arm);
                         }
                     }
                     break;

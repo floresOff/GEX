@@ -47,6 +47,7 @@ namespace Gex
             Readout.Modules=>"ЛКМ    Переключить выбранную систему",
             Readout.Market=>"ЛКМ    Рынок     Колесо    Сменить товар",
             Readout.Job=>"ЛКМ    Открыть заявку",
+            Readout.Fuel=>"ЛКМ    Заправки и запасные канистры",
             Readout.Reserve=>"Удерживать ЛКМ    Форсаж",
             Readout.Deposit=>"ЛКМ    К жиле или добыть     Колесо    Выбрать",
             Readout.Power=>"ЛКМ    Переключить щит",
@@ -115,6 +116,7 @@ namespace Gex
                     break;
                 case Readout.Market:
                     game.Desk(true);Inspect(game.InPort?sim.dock:ship.sector);GoodPage(entry.product,sim.cargo[entry.product]>0?2:1);break;
+                case Readout.Fuel:game.FuelAction();break;
                 case Readout.Reserve:game.panelBurn=true;break;
                 case Readout.Danger:game.Desk(true);OpenSector(ship.sector);break;
                 case Readout.Clock:game.Desk(true);Go(Page.Overview);break;

@@ -83,7 +83,7 @@ namespace Gex
             return ~id;
         }
 
-        static readonly int[] visibleParts={Engine,Shield,Gun,Turret,Launcher,Intake,Drill};
+        static readonly int[] visibleParts={Engine,Shield,Gun,Turret,Launcher,Intake,Drill,Probe};
 
         void Nozzle(Vector3 p,float radius,bool installed,Material stripe)
         {
@@ -180,7 +180,7 @@ namespace Gex
                 {
                     case Duty.Trade: ContainerDeck(d,v,livery);break;
                     case Duty.Build: Derrick(d,livery);break;
-                    case Duty.Gas: case Duty.Ore: RefineryPods(d,v,livery);break;
+                    case Duty.Gas: case Duty.Ore: case Duty.Oil: RefineryPods(d,v,livery);break;
                     default: DorsalWing(d,v,livery,lamp); break;
                 }
             }
@@ -277,6 +277,20 @@ namespace Gex
                 Panel(steel,center+Vector3.forward*6.37f,new Vector3(2.83f,2.83f,1.51f),barrel,Quaternion.Euler(0,180,0));
                 Panel(route,center+Vector3.forward*7.14f,new Vector3(2.56f,2.56f,.2f),drum);
                 Panel(graphite,center+Vector3.forward*7.26f,new Vector3(2.15f,2.15f,.14f),drum);
+            }
+            else if(v.Plan.duty==Duty.Oil)
+            {
+                for(int j=0;j<3;j++)
+                    Panel(j==1?graphite:thermal,center+Vector3.forward*(1.55f+j*.52f),new Vector3(3.42f,3.43f,.52f),bevel);
+                if(v.fittings[Probe]>0)
+                {
+                    Panel(graphite,center+Vector3.forward*6.37f,new Vector3(2.04f,2.04f,1.3f),drum);
+                    Panel(thermal,center+Vector3.forward*7.12f,new Vector3(1.46f,1.46f,1.5f),barrel);
+                    Panel(alloy,center+Vector3.forward*8.15f,new Vector3(.54f,.54f,1.5f),drum);
+                    Panel(hazard,center+Vector3.forward*8.98f,new Vector3(.43f,.43f,.4f),taper);
+                    for(int j=0;j<4;j++)
+                        Panel(j%2==0?hazard:graphite,center+Vector3.forward*(6.47f+j*.31f),new Vector3(1.94f,1.94f,.13f),drum);
+                }
             }
             else if(!gas && v.fittings[Drill]>0)
             {

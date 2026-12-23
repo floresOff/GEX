@@ -37,7 +37,7 @@ namespace Gex.Universe
     }
 
     public enum Activity { Idle, ToPickup, Deliver, ToField, Extract, ToBuild, Assemble, Ferry,
-        Patrol, Returning, Standby, Refitting, Wreck, Embark }
+        Patrol, Returning, Standby, Refitting, Wreck, Embark, Refuel }
     [Serializable]
     public sealed class Vessel
     {
@@ -47,6 +47,10 @@ namespace Gex.Universe
         public Place pos, last, facing;
         public int goods=-1, load, quantity, pay, cost, wait, progress, launches, built, miles, trips;
         public int passenger=-1, health=100, nextIncident, retireAt, restrictGood=-1, restrictSector=-1;
+        public int fuel;
+        public float spentRange;
+        public float Range=>Math.Max(0,fuel*Plan.rangePerUnit-spentRange);
+        public int Fill=>fuel==0?0:Math.Max(1,World.Percent((int)Range,Plan.tank*Plan.rangePerUnit));
         public int[] fittings=new int[Goods.Count];
         public bool hold;
         public int rendezvous; // Dock ID plus one while a return order is outstanding.
@@ -109,14 +113,15 @@ namespace Gex.Universe
         public long[] opening=new long[Goods.Count], extracted=new long[Goods.Count], made=new long[Goods.Count],
             processed=new long[Goods.Count], used=new long[Goods.Count], installed=new long[Goods.Count],
             construction=new long[Goods.Count], losses=new long[Goods.Count], delivered=new long[Goods.Count];
-        public long money, transitPaid;
+        public long money, transitPaid, dispensed, pumpIncome;
+        public int fills, dryTanks;
         public int voyages, batches, commissions, launches, retirements, migrations, ballots, incidents, fulfilled, hires, charters;
     }
 
     [Serializable]
     public sealed partial class World
     {
-        public const int Format=2, Day=600, Samples=36;
+        public const int Format=3, Day=600, Samples=36;
         public int version=Format, tick, random, seed, sampleCount, sampleIndex, storm=-1, surge=-1;
         public List<Station> sites=new List<Station>();
         public List<Vessel> ships=new List<Vessel>();

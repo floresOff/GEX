@@ -142,6 +142,7 @@ public class SokolFlightTestsSimulation
         var world=World.Found();
         for(int i=0;i<Size;i++)
         {
+            FuelTests.FreshTank(world);
             var f=new FlightModel {sector=i,world=world,visited=1<<i};
             f.Join();
             for(int t=0;t<7000 && f.mode!=Guidance.Highway;t++)

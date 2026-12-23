@@ -9,7 +9,7 @@ namespace Gex.Universe
         public static int Replenishment(Deposit field)
         {
             // Different orbits intercept different streams of ice and ejecta. Only unclaimed raw deposits replenish.
-            int baseline=field.good==Ore ? 6 : field.good==Ice ? 5 : field.good==Gas ? 3 : 2;
+            int baseline=field.good==Oil ? 5 : field.good==Ore ? 6 : field.good==Ice ? 5 : field.good==Gas ? 3 : 2;
             return baseline+field.sector%3;
         }
 
@@ -51,7 +51,7 @@ namespace Gex.Universe
         {
             long total=cargo[g];
             foreach(var s in sites) total+=s.stock[g]+s.buildStock[g];
-            foreach(var v in ships) total+=v.fittings[g]+(v.goods==g ? v.load : 0);
+            foreach(var v in ships) total+=v.fittings[g]+(v.goods==g ? v.load : 0)+(g==Fuel?v.fuel:0);
             return total;
         }
         public long Expected(int g) => ledger.opening[g]+ledger.extracted[g]+ledger.made[g]-ledger.processed[g]-
@@ -137,6 +137,8 @@ namespace Gex.Universe
                         traveller.reservation==v.id+1 && traveller.station==v.pickup && traveller.ship<0:
                         traveller.ship==v.id && (v.task==Activity.Ferry || (v.id==personalShip && charter==traveller.id+1))),"passenger");
                 }
+                Require(v.fuel>=0 && v.fuel<=v.Plan.tank && v.spentRange>=0 && v.spentRange<v.Plan.rangePerUnit &&
+                    (v.fuel>0 || v.spentRange==0) && v.fittings[Fuel]==0,"fuel gauge");
                 foreach(int module in v.fittings) Require(module>=0,"negative fittings");
                 if(v.goods<0) { Require(v.load==0 && v.quantity==0,"orphan cargo"); continue; }
                 Require(v.quantity*Size[v.goods]<=v.Plan.space && v.quantity>0,"overload");

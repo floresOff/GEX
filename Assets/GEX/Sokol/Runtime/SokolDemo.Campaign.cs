@@ -248,11 +248,16 @@ namespace Gex
             if(nearestField<0) { Say("Подлети к месторождению на 360 м"); return; }
             if(speed>50) { Say("Снизь скорость до 50 м/с"); return; }
             if(world.tick<world.mineTime) return;
-            if(world.fields[nearestField].good!=Goods.Gas && world.locker[Goods.Drill]==0 && Enabled(gun)==0)
+            if(Goods.Solid(world.fields[nearestField].good) && world.locker[Goods.Drill]==0 && Enabled(gun)==0)
             { Say("Нужен бур или включённая пушка"); return; }
             if(world.Mine(nearestField)) space.Harvest(world.fields[nearestField],ship.transform.position);
             Say(world.message);
         }
+        public void FuelAction()
+        {
+            Desk(true);hud.OpenFuel();
+        }
+
         void Recover()
         {
             if(InPort) { Say("Покинь причал"); return; }

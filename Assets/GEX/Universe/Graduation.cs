@@ -54,6 +54,7 @@ namespace Gex.Universe
             vessel.sector=sector;
             vessel.home=w.dock=vessel.dock=city;
             vessel.wait=0;
+            // A full tank comes from the same opening inventory as the original airframe.
             vessel.pos=vessel.last=Berth(vessel,w.sites[city]);
             vessel.facing=(vessel.pos-w.sites[city].pos).Unit;
             for(int g=0;g<Count;g++)

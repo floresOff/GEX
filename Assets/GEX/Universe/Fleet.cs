@@ -87,6 +87,7 @@ namespace Gex.Universe
             int speed=Math.Max(35,v.Plan.speed*(80+p.skill/3)/100);
             if(v.health<50) speed=speed*2/3;
             if(v.sector==storm) speed=speed*3/4;
+            if(v.fuel==0)speed=Math.Min(speed,48);
             v.dock=-1;
             if(meters>1 && Detour(v,delta.Unit,meters,speed)) return false;
             v.miles+=(int)Math.Min(meters,speed);
@@ -112,7 +113,7 @@ namespace Gex.Universe
             switch(v.Plan.duty)
             {
                 case Duty.Trade: return Freight(v,p);
-                case Duty.Ore: case Duty.Gas: return Extraction(v,p);
+                case Duty.Ore: case Duty.Gas: case Duty.Oil: return Extraction(v,p);
                 case Duty.Transport: return Board(v,p);
                 case Duty.Build:
                     Station choice=null;
@@ -157,7 +158,7 @@ namespace Gex.Universe
         {
             if(v.owner==Player || v.dock<0 || tick<v.retireAt) return false;
             int minimum=v.Plan.duty switch { Duty.Trade=>sites.Count-Atlas.Count*2,
-                Duty.Ore=>Atlas.Count*2, Duty.Gas=>Atlas.Count, Duty.Build=>Atlas.Count/2,
+                Duty.Oil=>16, Duty.Ore=>Atlas.Count*2, Duty.Gas=>Atlas.Count, Duty.Build=>Atlas.Count/2,
                 Duty.Transport=>Atlas.Count, _=>Atlas.Count+Atlas.Nations };
             int fleet=0;
             foreach(var other in ships)
@@ -166,7 +167,8 @@ namespace Gex.Universe
             var depot=sites[v.dock];
             if(depot.Building || depot.owner==Player) { v.retireAt=tick+30; return false; }
             // Recover usable modules in a port. Spent components stay on the loss account.
-            for(int g=Engine;g<Count;g++)
+            DrainAtRetirement(v,depot);
+            for(int g=Engine;g<=Probe;g++)
             {
                 int recovered=depot.kind==Site.Port ? Math.Min(OpenDemand(depot,g),v.fittings[g]/2) : 0;
                 depot.stock[g]+=recovered;
@@ -213,6 +215,7 @@ namespace Gex.Universe
                     }
                     if(v.hold) { v.task=Activity.Standby; return; }
                     if(Retire(v,p)) return;
+                    if(SeekFuel(v,p))return;
                     if(v.health<50 && v.dock>=0) { v.task=Activity.Refitting; return; }
                     if(p.fatigue>74 && p.fatigue+Roll(30)>94)
                     {
@@ -232,7 +235,10 @@ namespace Gex.Universe
                 case Activity.Extract: Dig(v); return;
                 case Activity.Assemble: return;
             }
-            if(!Move(v,p)) return;
+            int before=v.sector;
+            bool reached=Move(v,p);
+            if(before==v.sector)Burn(v,(v.pos-v.last).Length);
+            if(!reached)return;
             v.dock=v.task==Activity.ToPickup || v.task==Activity.Embark ? v.pickup : v.goal;
             switch(v.task)
             {
@@ -249,6 +255,10 @@ namespace Gex.Universe
                     p.Remember("Патруль · "+Atlas.Names[v.sector]);
                     PayCaptain(v,12);
                     Finish(v); v.wait+=9;
+                    break;
+                case Activity.Refuel:
+                    FillAt(sites[v.dock],v,int.MaxValue,out _);
+                    v.task=Activity.Idle;v.goal=-1;v.wait=3;
                     break;
                 case Activity.Returning: Finish(v); break;
             }

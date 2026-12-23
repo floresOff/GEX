@@ -67,7 +67,7 @@ namespace Gex.Universe
                     foreach(var b in buyers[g])
                     {
                         if(a==b || !RouteAllowed(v,b.sector) || !Allowed(v.owner,b.owner,g) || !Allowed(a.owner,b.owner,g)) continue;
-                        if(a.kind==Site.Port && b.kind==Site.Port && !b.Building) continue;
+                        if((a.kind==Site.Port || a.kind==Site.Depot) && (b.kind==Site.Port || b.kind==Site.Depot) && !b.Building) continue;
                         int amount=Math.Min(have,OpenDemand(b,g));
                         if(amount==0 || (amount*Size[g]<10 && !b.Building && !b.Ordered && b.shortage!=g &&
                             b.Need(g)*3<b.target[g])) continue;
@@ -112,12 +112,12 @@ namespace Gex.Universe
             Station dst=null; Deposit source=null;
             int units=0,price=0;
             float best=0;
-            bool gas=v.Plan.duty==Duty.Gas;
-            if(v.fittings[gas ? Intake : Drill]<1) return false;
+            int tool=v.Plan.duty switch { Duty.Gas=>Intake,Duty.Oil=>Probe,_=>Drill };
+            if(v.fittings[tool]<1)return false;
             foreach(var seam in fields)
             {
                 int g=seam.good;
-                if((g==Gas)!=gas || (v.restrictGood>=0 && v.restrictGood!=g)) continue;
+                if(tool!=(g==Gas ? Intake : g==Oil ? Probe : Drill) || (v.restrictGood>=0 && v.restrictGood!=g)) continue;
                 int available=Math.Min(v.Plan.space/Size[g],seam.reserve-seam.claimed);
                 if(available<=0) continue;
                 foreach(var buyer in buyers[g])
@@ -196,10 +196,12 @@ namespace Gex.Universe
             if(tick<mineTime) return false;
             if(Room<1) return Say("Трюм заполнен");
             if(f.reserve<=f.claimed) return Say("Доступная жила исчерпана");
+            if(f.good==Oil && (Flagship.hull!=Hull.Prospector || locker[Probe]==0))
+                return Say("Нужен нефтяной шахтёр с термозондом");
             if(f.good==Gas && locker[Intake]==0) return Say("Нужен газосборник");
             // A gun can break a single fragment. A fitted industrial head is much more efficient.
-            if(f.good!=Gas && locker[Drill]==0 && locker[Gun]==0) return Say("Нужен бур или курсовая пушка");
-            int qty=Math.Min(Room,Math.Min(f.reserve-f.claimed, f.good==Gas || locker[Drill]>0 ? 6 : 1));
+            if(Solid(f.good) && locker[Drill]==0 && locker[Gun]==0) return Say("Нужен бур или курсовая пушка");
+            int qty=Math.Min(Room,Math.Min(f.reserve-f.claimed, f.good==Oil ? 5 : f.good==Gas || locker[Drill]>0 ? 6 : 1));
             f.reserve-=qty; cargo[f.good]+=qty; ledger.extracted[f.good]+=qty;
             mined+=qty; extractedField=field; mineTime=tick+1;
             return Say(Name[f.good]+"   +"+qty+"   ·   Свободно "+Room+" м³",true);

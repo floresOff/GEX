@@ -125,10 +125,10 @@ namespace Gex
             foreach(var f in sim.fields)
             {
                 if(f.sector!=sector)continue;
-                float y=478+row++*52;
-                Text(r,y+14,Goods.Name[f.good],16,white);
+                float y=472+row++*45;
+                Text(r,y+14,f.good==Goods.Oil?"Нефть":Goods.Name[f.good],16,white,Left,112);
                 Text(r+179,y+14,(f.reserve-f.claimed).ToString("N0"),15,dim,RightAlign);
-                Gauge(r,y+33,181,(float)f.reserve/f.capacity,Colors[sector]);
+                Gauge(r,y+31,181,(float)f.reserve/f.capacity,Colors[sector]);
                 Btn(r+195,y,122,"Лететь",()=>game.SetCourse(Destination.For(f)),false,38);
             }
             Btn(r,End-55,317,"Выбрать участок",()=>Go(Page.Build));
@@ -174,11 +174,13 @@ namespace Gex
                 if(sim.dock==c.site){Inspect(c.site);good=c.good;qty=c.remaining;}else Navigate(receiver);
             },c.taken);
             int row=0;
-            foreach(var f in sim.fields)
+            ship.NearbyDeposits(c.good,seams);
+            foreach(var f in seams)
             {
-                if(f.good!=c.good || row>=3) continue;
+                if(row>=3)break;
                 float y=219+row++*54;
-                Btn(r,y,317,Names[f.sector]+"   /   добыть",()=>game.SetCourse(Destination.For(f)));
+                int legs=Atlas.Distance(ship.sector,f.sector);
+                Btn(r,y,317,Names[f.sector]+(legs==0?"   /   добыть здесь":"   /   добыть · "+legs+" пер."),()=>game.SetCourse(Destination.For(f)),legs==0);
             }
             Sources(c.good,true);
             foreach(var s in stations)
@@ -194,7 +196,8 @@ namespace Gex
                 Text(r+9,y+36,Names[s.sector]+"   ·   "+Money(sim.Ask(s,c.good)),14,dim,Left,236);
                 Text(r+309,y+24,here?"Купить":"Лететь",14,cyan,RightAlign,68);
             }
-            Copy(r,End-108,316,"Нажми на поставщика для перелёта. J запускает добычу в радиусе 360 м от жилы. Для газа нужен газосборник.",15,4);
+            Copy(r,End-108,316,seams.Count==0?"Нажми на поставщика для перелёта. В доке выбери товар и количество. Проверь итог за партию.":
+                "Удерживай J в пределах 360 м при скорости до 50 м/с. "+EquipmentFor(c.good),15,4);
         }
     }
 }

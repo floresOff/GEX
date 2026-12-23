@@ -9,6 +9,36 @@ namespace Gex
     public sealed partial class NavigationUI
     {
         readonly List<int> products=new();
+        readonly List<Deposit> seams=new();
+        static readonly string[] marketModes={"Склад","Где купить","Где продать","Станция","Где добыть"};
+        static string EquipmentFor(int item)=>item switch
+        {
+            Goods.Oil=>"Нужен нефтяной шахтёр с термозондом.",
+            Goods.Gas=>"Установи газосборник на газовый шахтёр.",
+            _=>"Подойдёт курсовая пушка. Бур увеличивает выход сырья."
+        };
+
+        void FieldSources(float x,float b)
+        {
+            ship.NearbyDeposits(good,seams);
+            Text(x+9,319,"МЕСТОРОЖДЕНИЯ",14,dim);
+            Text(x+b*.56f,319,"ЗАПАС",14,dim,RightAlign);
+            Text(x+b*.78f,319,"ТОПЛИВО",14,dim,RightAlign);
+            ListArea(1,x,337,b,End-407,50,seams.Count,(i,y)=>
+            {
+                var field=seams[i];
+                int region=field.sector;
+                var route=Destination.For(field);
+                int fuel=ship.FuelFor(route);
+                Row(x,y,b,50,region==ship.sector,()=>game.SetCourse(route),Colors[region]);
+                Text(x+8,y+15,Names[region],16,white,Left,b*.4f);
+                Text(x+8,y+35,region==ship.sector?"Здесь":Atlas.Distance(ship.sector,region)+" пер.",14,Colors[region]);
+                Text(x+b*.56f,y+24,(field.reserve-field.claimed).ToString("N0"),16,dim,RightAlign,112);
+                Text(x+b*.78f,y+24,fuel+" ед.",16,sim.Flagship.fuel<fuel?amber:mint,RightAlign,95);
+                Text(x+b-12,y+24,"Лететь",16,cyan,RightAlign,94);
+            });
+            Text(x+8,End-39,"J   Добыча   /   "+EquipmentFor(good),16,amber,Left,b-12);
+        }
 
         void Sources(int item,bool buy)
         {
@@ -73,15 +103,19 @@ namespace Gex
             float x=X+18,b=Mid-36;
             var site=sim.sites[selected];
             Head(x,181,site.name,b,Atlas.States[site.owner]);
-            Text(x,224,Names[site.sector]+"   /   "+sim.Status(site),16,site.shortage>=0?amber:dim,Left,b-147);
+            int pump=sim.PumpStock(site);
+            Text(x,224,Names[site.sector]+"   /   "+sim.Status(site),16,site.shortage>=0?amber:dim,Left,b-(pump>0?302:147));
+            if(pump>0)Btn(x+b-289,209,155,sim.dock==selected?"Y   Заправить":"Топливо · "+sim.Ask(site,Goods.Fuel),()=>OpenFuel(site.id),false,34,mint,15);
             Btn(x+b-124,209,124,sim.dock==selected?"В доке":"К доку",sim.dock==selected?null:()=>Navigate(site),true,34);
-            string[] modes={"Склад","Где купить","Где продать","Станция"};
-            for(int i=0;i<modes.Length;i++)
+            int count=Goods.Raw(good)?5:4;
+            if(offers>=count)offers=1;
+            for(int i=0;i<count;i++)
             {
                 int mode=i;
-                Btn(x+b/4*i,260,b/4-4,modes[i],()=>{offers=mode;scroll[1]=0;},offers==mode,34,cyan,15);
+                Btn(x+b/count*i,260,b/count-4,marketModes[i],()=>{offers=mode;scroll[1]=0;},offers==mode,34,cyan,15);
             }
-            if(offers==3)StationPage(site,x,b);
+            if(offers==4)FieldSources(x,b);
+            else if(offers==3)StationPage(site,x,b);
             else if(offers==0)
             {
                 Text(x+9,320,site.Building?"СКЛАД СТРОЙКИ":"ТОВАР",14,dim);
@@ -169,7 +203,7 @@ namespace Gex
                 else
                 {
                     Text(x,524,"ДОБЫЧА",14,dim);
-                    Copy(x,560,b,good==Goods.Gas?"Установи газосборник или закажи газовый шахтёр.":"Подлети к жиле и удерживай J. Бур увеличивает выход сырья.");
+                    Copy(x,560,b,good==Goods.Oil?"На нефтяной шахтёр нужен термозонд с завода горного оборудования.":good==Goods.Gas?"Установи газосборник или закажи газовый шахтёр.":"Подлети к жиле и удерживай J. Бур увеличивает выход сырья.");
                 }
                 Btn(x,End-60,b,access?"Курс к доку":"Эмбарго",access?()=>Navigate(s):null,true);
                 return;
