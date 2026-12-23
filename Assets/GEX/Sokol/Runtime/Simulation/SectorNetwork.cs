@@ -22,24 +22,10 @@ namespace Gex
         public static int Prev(int s)=>Atlas.Links[s].Length>1?Atlas.Links[s][1]:Next(s);
         public static int Step(int s,int destination)=>Atlas.Step(s,destination);
         public static Vector3 Gate(int s,int to)=>Atlas.Gate(s,to).Vector();
-        // Quadratic guideway through the sector centre, shared by simulation, rendering and map.
-        public static Vector3 Lane(int s,float t)
-        {
-            var a=Gate(s,Prev(s)); var b=Gate(s,Next(s));
-            return (1-2*t)*((1-t)*a-t*b);
-        }
-        public static Vector3 Tangent(int s,float t)=>
-            (4*t-3)*Gate(s,Prev(s))+(4*t-1)*Gate(s,Next(s));
-        public static float Nearest(int s,Vector3 position)
-        {
-            float best=float.MaxValue, t=0;
-            for(int i=1;i<100;i++)
-            {
-                float sq=(Lane(s,i*.01f)-position).sqrMagnitude;
-                if(sq<best){best=sq;t=i*.01f;}
-            }
-            return t;
-        }
+        public static Vector3 Lane(int s,float t)=>GreatRing.Point(s,t).Vector();
+        public static Vector3 Rail(int s,float t,int sign)=>GreatRing.Point(s,t,sign).Vector();
+        public static Vector3 Tangent(int s,float t)=>GreatRing.Heading(s,t,0).Vector();
+        public static float Nearest(int s,Vector3 position)=>GreatRing.Nearest(s,position.Coordinates());
         public static bool Crossed(Vector3 a,Vector3 b,Vector3 gate)
         {
             var normal=gate.normalized;
@@ -78,7 +64,7 @@ namespace Gex
         public string Title => kind switch
         {
             Landmark.Port=>SectorNetwork.Ports[sector], Landmark.Belt=>SectorNetwork.Belts[sector],
-            Landmark.Point=>"Путевая точка", Landmark.Facility or Landmark.Resource or Landmark.Ship=>label, _=>((Atlas.OnRing(sector) && kind==Landmark.ForwardGate)?"Кольцо · ":"Врата · ")+SectorNetwork.Names[Other]
+            Landmark.Point=>"Путевая точка", Landmark.Facility or Landmark.Resource or Landmark.Ship=>label, _=>(Atlas.RingEdge(sector,Other)?"Кольцо · ":"Врата · ")+SectorNetwork.Names[Other]
         };
         public Vector3 Aim(int current)=>current==sector ? Position : SectorNetwork.Gate(current,SectorNetwork.Step(current,sector));
     }

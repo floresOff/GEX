@@ -60,7 +60,7 @@ namespace Gex
         }
         public void ResetDesk()
         {
-            localVersion=-1; ResetLookup(); passengerBoard=false; client=-1;
+            localVersion=-1; pilotFile=false; ResetLookup(); passengerBoard=false; client=-1;
             clicks.Clear();wheels.Clear(); Array.Clear(scroll,0,scroll.Length);
             sector=ship.sector; selected=sector; page=Page.Overview;
             person=vessel=jobIndex=pair=0; yard=1; crewShip=crewSite=-1;
@@ -73,6 +73,7 @@ namespace Gex
             confirmNew=0;budgetNation=-1;
             ResetLookup();
             if(next!=Page.Citizens)crewShip=crewSite=-1;
+            if(next==Page.Overview)pilotFile=false;
             page=next;
         }
         public void Inspect(int id)

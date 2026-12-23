@@ -39,12 +39,16 @@ namespace Gex
         }
         void Portrait(Person p,float x,float y,float side)
         {
+            Headshot(p.portrait,x,y,side,p.followed?amber:Colors[p.origin]);
+        }
+        void Headshot(int portrait,float x,float y,float side,Color accent)
+        {
             if(!portraits)return;
-            int index=Mathf.Clamp(p.portrait,0,24);
+            int index=Mathf.Clamp(portrait,0,24);
             float u=(index%5)*.2f,v=(4-index/5)*.2f;
             GUI.color=Color.white;
             GUI.DrawTextureWithTexCoords(new Rect(x,y,side,side),portraits,new Rect(u+.004f,v+.004f,.192f,.192f));
-            Box(x,y+side-2,side,2,p.followed?amber:Colors[p.origin]);
+            Box(x,y+side-2,side,2,accent);
         }
         static string Years(int age)
         {

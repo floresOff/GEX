@@ -45,7 +45,9 @@ namespace Gex
             ping=Tone(620,1070,.12f);
             jump=Tone(220,48,.85f);
             SetView(cockpit);
-            if(InPort){hud.Inspect(world.dock);Desk(true);}
+            if(world.pilot==null)Enroll(false);
+            else if(InPort && world.dock==world.pilot.graduationCity && !world.pilot.departed && IsSokol)ShowBay();
+            else if(InPort){hud.Inspect(world.dock);Desk(true);}
         }
         AudioClip Tone(float a,float b,float duration)
         {
@@ -68,6 +70,7 @@ namespace Gex
         }
         void OnDestroy()
         {
+            EndIdentity();
             if(space)Destroy(space.gameObject);
             if(ping)Destroy(ping);if(jump)Destroy(jump);
             hud?.Dispose();
@@ -130,6 +133,8 @@ namespace Gex
             int engines=Count(engine);
             int sector=flight.sector;
             var old=flight.mode;
+            flight.gaze=view.transform.forward;
+            if(engines>0 && !brake && strafe.sqrMagnitude==0)flight.CaptureRing(flight.gaze);
             // Keep the frame input constant, integrate short steps even on a slow frame.
             while(dt>0)
             {
@@ -262,7 +267,7 @@ namespace Gex
         {
             try
             {
-                Economy(Mathf.Min(Time.deltaTime,.25f));
+                if(!atAcademy)Economy(Mathf.Min(Time.deltaTime,.25f));
                 ReadControls();
             }
             finally {presses.Clear();hud?.RefreshPanel();}
@@ -273,6 +278,17 @@ namespace Gex
             bool Held(Key key)=>k!=null && k[key].isPressed;
             bool Tap(Key key)=>presses.Contains(key) || (k!=null && k[key].wasPressedThisFrame);
             float Axis(Key plus,Key minus)=>(Held(plus)?1:0)-(Held(minus)?1:0);
+            if(atAcademy)
+            {
+                if(Tap(Key.F12) || (m!=null && m.leftButton.wasPressedThisFrame && hud.QuickPhoto()))Photograph();
+                else if(Tap(Key.F9) && enrolling && !editingIdentity)Restore();
+                else if(enrolling)EnrollmentInput(k,m,Tap);
+                else if(Tap(Key.Enter) || Tap(Key.E))LeaveCity();
+                else if(Tap(Key.B) || Tap(Key.Escape))CityDesk();
+                else hud.InputDesk();
+                if(atAcademy)ShowShip();
+                return;
+            }
             if(deskOpen && hud.Typing)
             {
                 if(Tap(Key.Escape) || Tap(Key.Enter)) hud.EndLookup();
@@ -373,8 +389,9 @@ namespace Gex
                 SetMouse(false);
                 if(Count(engine)>0)
                 {
-                    autoDock=-1; flight.Join();
+                    autoDock=-1; flight.JoinFacing(view.transform.forward);
                     if(flight.approachRing)Say("К Великому кольцу · "+Names[flight.target.sector]);
+                    else if(flight.mode==Guidance.Joining)Say("Вход в поток · "+Names[flight.RingExit]);
                 }
                 else Say("Нет двигателей");
             }

@@ -26,7 +26,7 @@ namespace Gex
         {
             string root=Application.isEditor && !string.IsNullOrEmpty(testDirectory)?
                 testDirectory:Path.Combine(Application.persistentDataPath,"GEX");
-            return Path.Combine(root,automatic?"orbit.auto":"orbit.save");
+            return Path.Combine(root,automatic?"ring.auto":"ring.save");
         }
         public string CraftName => IsSokol ? "Сокол" : world.Flagship.Plan.name;
 
@@ -57,7 +57,7 @@ namespace Gex
         }
         public bool Store(bool automatic=false)
         {
-            if(!activeSession || (automatic && (!autosave || Application.isBatchMode || Application.isEditor))) return false;
+            if(enrolling || !activeSession || (automatic && (!autosave || Application.isBatchMode || Application.isEditor))) return false;
             try
             {
                 Track();
@@ -81,15 +81,12 @@ namespace Gex
         {
             if(!Campaign.TryRead(Slot(false),out var saved,out string status))
             { Report(status); return; }
+            if(atAcademy)CloseBay();
             ReplaceSession(saved.world,saved.flight,saved.cockpit,saved.fraction,saved.disabled,saved.pendingBerth-1,saved.profiles);
+            if(world.pilot!=null && !world.pilot.departed && InPort && IsSokol)ShowBay();
             Report(status);
         }
-        public void NewSession()
-        {
-            int seed=unchecked((int)DateTime.UtcNow.Ticks);
-            ReplaceSession(World.Found(seed),new FlightModel(),false,0);
-            Report("Новая смена · Рубеж");
-        }
+        public void NewSession()=>Enroll(true);
         void ReplaceSession(World next,FlightModel model,bool inside,float remainder,int switches=0,int berth=-1,CockpitProfiles presets=null)
         {
             world=next; flight=model; flight.world=world;
@@ -200,9 +197,14 @@ namespace Gex
         public void UpdateFittings()
         {
             if(world==null) return;
+            FitModel(false);
+            flight.SetAirframe(world.Flagship.Plan);
+        }
+        void FitModel(bool gift)
+        {
             foreach(var module in new[]{gun,engine,shield})
             {
-                int n=Enabled(module);
+                int n=gift ? (module==shield ? 0 : 1) : Enabled(module);
                 foreach(var slot in ship.mounts)
                 {
                     if(!slot.Accepts(module)) continue;
@@ -211,7 +213,6 @@ namespace Gex
                     if(!fit && slot.installed) slot.Remove();
                 }
             }
-            flight.SetAirframe(world.Flagship.Plan);
         }
         public void Fit(int good,bool install)
         {

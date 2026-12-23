@@ -183,7 +183,7 @@ namespace Gex
         public void RefreshPanel()
         {
             hoverScreen=-1;
-            if(!game.cockpit || (!game.panelsOpen && (game.deskOpen || game.mapOpen)) || game.instruments==null)
+            if(game.atAcademy || !game.cockpit || (!game.panelsOpen && (game.deskOpen || game.mapOpen)) || game.instruments==null)
             {holdingContactList=false;glass?.Hide();return;}
             glass??=new CockpitGlass(game.ship.transform);
             BoardPointer(out panelPointer,out hoverScreen);
@@ -271,7 +271,7 @@ namespace Gex
                         Echo(Vector3.Lerp(v.last.Vector(),v.pos.Vector(),game.fraction),v.owner==Atlas.Player?mint:tone,v.id,false);
             if(paint)
             {
-                Echo(ship.mode==Guidance.Highway?Gate(ship.sector,Next(ship.sector)):ship.Waypoint,amber,-1,false,true);
+                Echo(ship.mode==Guidance.Highway?Gate(ship.sector,ship.RingExit):ship.Waypoint,amber,-1,false,true);
                 glass.Label(area.x+6,area.yMax-10,46,reach.ToString("0"),12,tone);
                 glass.Label(area.xMax-5,area.y+13,45,entry.north?"N":"КУРС",12,dim,1);
             }

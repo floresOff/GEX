@@ -146,6 +146,7 @@ public class LivingWorldTests
         yield return SceneManager.LoadSceneAsync(Scene);
         yield return null;
         var controller=Camera.main.GetComponent("SokolDemo");
+        controller.GetType().GetMethod("OpenTestFlight").Invoke(controller,null);
         var type=controller.GetType();
         object Call(string method,params object[] args)=>type.GetMethod(method).Invoke(controller,args);
         var w=(World)type.GetField("world").GetValue(controller);
@@ -210,6 +211,7 @@ public class LivingWorldTests
         yield return SceneManager.LoadSceneAsync(Scene);
         yield return null;
         var controller=Camera.main.GetComponent("SokolDemo");
+        controller.GetType().GetMethod("OpenTestFlight").Invoke(controller,null);
         var type=controller.GetType();
         object Call(string method,params object[] args)=>type.GetMethod(method).Invoke(controller,args);
         object Field(string name)=>type.GetField(name).GetValue(controller);

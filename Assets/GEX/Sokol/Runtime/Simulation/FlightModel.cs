@@ -1,4 +1,5 @@
 using UnityEngine;
+using GreatRing=Gex.Universe.GreatRing;
 using static Gex.SectorNetwork;
 
 namespace Gex
@@ -28,19 +29,34 @@ namespace Gex
         public Quaternion attitude=Quaternion.identity;
         public Destination target=new Destination(0,Landmark.Port);
         public Guidance mode;
-        public bool assist=true, approachRing;
+        public bool assist=true, approachRing, outsideRing;
+        public float ringTimeout;
+        public int direction=1;
+        [System.NonSerialized] public Vector3 gaze;
         public float throttle, boost=1, lane=.5f;
         public Vector3 Forward => attitude*Vector3.forward;
         public bool AtBoundary=>position.magnitude>Radius*.91f;
-        public Vector3 Waypoint=>mode==Guidance.Joining?Lane(sector,lane):target.Aim(sector);
+        public Vector3 Waypoint=>mode==Guidance.Joining?Rail(sector,lane,direction):target.Aim(sector);
         public void Cancel(bool stop=false)
         {
-            if(mode==Guidance.Highway)velocity=Vector3.ClampMagnitude(velocity,325);
+            if(mode==Guidance.Highway || mode==Guidance.Joining)
+            {
+                velocity=Vector3.ClampMagnitude(velocity,325);
+                ringTimeout=2;
+                outsideRing=false;
+            }
             mode=Guidance.Manual;
             approachRing=false;
             throttle=stop?0:Mathf.Clamp(Vector3.Dot(velocity,Forward),-48,205);
         }
-        public void Join()
+        public int RingExit=>GreatRing.Exit(sector,direction);
+        public int FlowFor(Vector3 gaze,float t)
+        {
+            float dot=Vector3.Dot(gaze,Tangent(sector,t));
+            return dot<0?-1:1;
+        }
+        public void Join()=>JoinFacing(Forward);
+        public void JoinFacing(Vector3 gaze)
         {
             helm.Center();
             if(mode==Guidance.Highway || mode==Guidance.Joining || approachRing){Cancel();return;}
@@ -50,8 +66,20 @@ namespace Gex
                 approachRing=true;
                 return;
             }
-            lane=Nearest(sector,position);
+            lane=Mathf.Clamp(Nearest(sector,position),.025f,.975f);
+            direction=FlowFor(gaze,lane);
             mode=Guidance.Joining;
+        }
+        public void CaptureRing(Vector3 gaze)
+        {
+            if(mode!=Guidance.Manual || !Universe.Atlas.OnRing(sector) || ringTimeout>0)return;
+            float t=Nearest(sector,position);
+            float d=(Lane(sector,t)-position).sqrMagnitude;
+            if(d>93*93){outsideRing=true;return;}
+            if(!outsideRing || d>62*62 || t<.055f || t>.945f || velocity.sqrMagnitude<15*15)return;
+            if(Mathf.Abs(Vector3.Dot(gaze,Tangent(sector,t)))<.12f)return;
+            outsideRing=false;
+            JoinFacing(gaze);
         }
         public void Navigate(Destination to)
         {
@@ -79,6 +107,7 @@ namespace Gex
             helm.Center();
             int from=sector;
             sector=to; visited|=1<<to; transits++;
+            outsideRing=false;
             Vector3 gate=Gate(to,from);
             position=gate-gate.normalized*145;
             velocity=-gate.normalized*Mathf.Clamp(velocity.magnitude,75,330);
@@ -88,7 +117,7 @@ namespace Gex
             {
                 approachRing=false;
                 target=new Destination(to,Landmark.Port);
-                Join();
+                JoinFacing(gaze.sqrMagnitude>.01f?gaze:Forward);
             }
             else if(target.sector==from && target.IsGate && target.Other==to)
             {
@@ -98,16 +127,20 @@ namespace Gex
         }
         void Ride(float dt)
         {
-            lane+=dt*850/Mathf.Max(1,Tangent(sector,lane).magnitude);
-            if(lane>=1)
+            float meters=GreatRing.Along(sector,lane,direction)+direction*dt*GreatRing.Speed;
+            float length=GreatRing.Length(sector,direction);
+            while(meters<0 || meters>=length)
             {
-                lane-=1;
-                sector=Next(sector);
+                if(direction>0)meters-=length;
+                sector=RingExit;
                 visited|=1<<sector; transits++;
+                length=GreatRing.Length(sector,direction);
+                if(direction<0)meters+=length;
             }
-            position=Lane(sector,lane);
-            velocity=Tangent(sector,lane).normalized*850;
-            Face(velocity,dt,185);
+            lane=GreatRing.Parameter(sector,meters,direction);
+            position=Rail(sector,lane,direction);
+            velocity=GreatRing.Heading(sector,lane,direction).Vector()*GreatRing.Speed;
+            Face(velocity,dt,190);
         }
         void Guide(float dt,int engines)
         {
@@ -174,12 +207,15 @@ namespace Gex
         public void Advance(float dt,float power,Vector3 turn,Vector2 strafe,bool burn,bool brake,int engines)
         {
             if(dt<=0)return;
+            if(ringTimeout>0)ringTimeout=Mathf.Max(0,ringTimeout-dt);
             if(engines==0){helm.Center();Cancel(true);velocity=Vector3.zero;angular=Vector3.zero;return;}
             var command=helm.Command();
             var tilt=Vector2.ClampMagnitude(new Vector2(turn.x-command.y,turn.y+command.x),1);
             turn=new Vector3(tilt.x,tilt.y,turn.z);
-            if(brake || power!=0 || turn.sqrMagnitude>.0001f || strafe.sqrMagnitude>0 || burn)
-                if(mode!=Guidance.Manual)Cancel();
+            if(mode==Guidance.Pilot && (brake || power!=0 || turn.sqrMagnitude>.0001f || strafe.sqrMagnitude>0 || burn))
+                Cancel();
+            if((mode==Guidance.Joining || mode==Guidance.Highway) && (brake || power<0 || strafe.sqrMagnitude>0))
+                Cancel();
             if(mode==Guidance.Highway){Ride(dt);return;}
             var last=position;
             int startSector=sector;

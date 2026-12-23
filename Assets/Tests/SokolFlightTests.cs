@@ -16,6 +16,7 @@ public class SokolFlightTests
         var cam=Camera.main;
         Assert.IsNotNull(cam);
         var demo=cam.GetComponent("SokolDemo");
+        demo.GetType().GetMethod("OpenTestFlight").Invoke(demo,null);
         Assert.IsNotNull(demo);
         var type=demo.GetType();
         object Call(string method,params object[] args) => type.GetMethod(method).Invoke(demo,args);
@@ -64,6 +65,7 @@ public class SokolFlightTests
         yield return SceneManager.LoadSceneAsync("Assets/GEX/Sokol/SokolFlight.unity");
         yield return null;
         var controller=Camera.main.GetComponent("SokolDemo");
+        controller.GetType().GetMethod("OpenTestFlight").Invoke(controller,null);
         var type=controller.GetType();
         var sim=(Gex.FlightModel)type.GetField("flight").GetValue(controller);
         void Call(string name,params object[] args)=>type.GetMethod(name).Invoke(controller,args);
@@ -110,6 +112,7 @@ public class SokolFlightTests
         yield return SceneManager.LoadSceneAsync("Assets/GEX/Sokol/SokolFlight.unity");
         yield return null;
         var controller=Camera.main.GetComponent("SokolDemo");
+        controller.GetType().GetMethod("OpenTestFlight").Invoke(controller,null);
         var type=controller.GetType();
         bool Flag(string name)=>(bool)type.GetField(name).GetValue(controller);
         // Batch mode has no focused Game view. Deliver one deterministic input update per frame.
@@ -213,7 +216,7 @@ public class SokolFlightTests
             type.GetField("testDirectory").SetValue(controller,temp);
             KeyDown(Key.F5);yield return null;
             Assert.AreEqual(tick,world.tick);
-            string save=System.IO.Path.Combine(temp,"orbit.save");
+            string save=System.IO.Path.Combine(temp,"ring.save");
             Assert.IsTrue(System.IO.File.Exists(save));
             Release();yield return null;
             world.Advance(10);

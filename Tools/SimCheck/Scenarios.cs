@@ -61,6 +61,35 @@ static class Scenarios
         late.Validate();
     }
 
+    static void CheckGraduation()
+    {
+        for(int academy=0;academy<Atlas.Nations;academy++)
+        for(int race=0;race<Atlas.Species.Length;race++)
+        {
+            var w=World.Graduate("Алекс Вега","Перигей",race,academy,Pilot.PortraitStart(race),7001+academy*4+race);
+            w.Validate();
+            var pilot=w.pilot;
+            var ship=w.Flagship;
+            int sector=Atlas.Capitals[academy];
+            Check(w.dock==w.HomeCity(sector) && w.sites[w.dock].kind==Site.City &&
+                w.sites[w.dock].owner==academy && ship.sector==sector && ship.dock==w.dock,"graduation in capital");
+            Check(w.standing.All(n=>n==0) && ship.owner==World.Player && w.Cash==750 &&
+                w.people[pilot.father].race==race && w.people[pilot.father].followed,"independent graduate");
+            Check(ship.fittings[Engine]==1 && ship.fittings[Gun]==1 && ship.fittings.Sum()==2,"father's basic ship");
+            var job=w.jobs.Single(c=>w.sites[c.site].sector==sector && c.quantity==8);
+            Check(!job.taken && w.Accept(job),"optional local job");
+            var field=w.fields.First(d=>d.good==job.good && d.sector==sector);
+            w.Undock();
+            ship.pos=field.pos;
+            for(int i=0;i<8;i++){ Check(w.Mine(field.id),w.message); w.Step(); }
+            Visit(w,w.sites[job.site]);
+            Check(w.Trade(job.site,job.good,8,false) && w.Cash>Pilot.StartingCash &&
+                pilot.departed && w.ledger.fulfilled==1,"first paid flight in every start");
+            w.Validate();
+        }
+        Console.WriteLine("OK 24 graduation paths, independent identity, local job, father and fittings");
+    }
+
     public static void CheckAll()
     {
         for(int p=0;p<Atlas.Count;p++)
@@ -77,6 +106,7 @@ static class Scenarios
             }
         for(int g=0;g<Count;g++)
             Check(Raw(g) || Plans.Source(g)>=0,"source "+Name[g]);
+        CheckGraduation();
         CheckPassages();
         var w=World.Found();
         w.Validate();

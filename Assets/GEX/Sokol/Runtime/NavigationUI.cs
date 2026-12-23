@@ -242,7 +242,7 @@ namespace Gex
             }
             Box(aim.x-1.5f,aim.y-1.5f,3,3,white);
         }
-        Rect PhotoArea=>game.panelsOpen?new Rect(20,16,46,42):new Rect(game.mapOpen?w-508:game.deskOpen?305:322,game.mapOpen?14:20,46,42);
+        Rect PhotoArea=>game.atAcademy?new Rect(w-77,24,46,42):game.panelsOpen?new Rect(20,16,46,42):new Rect(game.mapOpen?w-508:game.deskOpen?305:322,game.mapOpen?14:20,46,42);
         public bool QuickPhoto(){Dimensions();return !game.settingsOpen && PhotoArea.Contains(mouse);}
         void PhotoButton()
         {
@@ -296,7 +296,7 @@ namespace Gex
             var old=GUI.matrix;var c=GUI.color;
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
             overflowHint=null;
-            if(game.panelsOpen)PanelEditor();else if(game.deskOpen)Desk();else if(game.mapOpen)Map();else Hud();
+            if(game.atAcademy)Academy();else if(game.panelsOpen)PanelEditor();else if(game.deskOpen)Desk();else if(game.mapOpen)Map();else Hud();
             PhotoButton();
             if(game.settingsOpen)Options();
             GUI.color=c;GUI.matrix=old;
@@ -343,7 +343,7 @@ namespace Gex
             }
             if(!game.focused)
             {
-                var point=ship.mode==Guidance.Highway?Gate(ship.sector,Next(ship.sector)):ship.Waypoint;
+                var point=ship.mode==Guidance.Highway?Gate(ship.sector,ship.RingExit):ship.Waypoint;
                 var rel=point-ship.position;
                 Vector2 spot=ScreenPoint(point);
                 bool behind=Vector3.Dot(point-camera.transform.position,camera.transform.forward)<=0;
@@ -357,7 +357,7 @@ namespace Gex
                     Arrow(spot,dv,10,amber);
                 }
                 else Circle(spot,12,amber,4);
-                var wp=ship.mode==Guidance.Highway?"Выход • "+Names[Next(ship.sector)]:ship.mode==Guidance.Joining?"Великое кольцо":
+                var wp=ship.mode==Guidance.Highway?"Выход • "+Names[ship.RingExit]:ship.mode==Guidance.Joining?"Поток · "+Names[ship.RingExit]:
                     ship.sector==ship.target.sector?ship.target.Title:"Врата • "+Names[Step(ship.sector,ship.target.sector)];
                 var label=wp+"    "+Distance(rel.magnitude);
                 float bar=Mathf.Clamp(Measure(label,16)+34,170,490);
@@ -379,7 +379,12 @@ namespace Gex
             Box(w-202,20,177,42,QuickSettings()?Fade(cyan,.25f):Fade(ink,.9f));
             Text(w-114,42,"F2    НАСТРОЙКИ",16,white,TextAnchor.MiddleCenter);
             Box(w-472,68,447,32,Fade(ink,.78f));
-            Text(w-35,84,"F   МАГИСТРАЛЬ       G   АВТОПИЛОТ       H   ПОМОЩЬ",15,cyan,TextAnchor.MiddleRight);
+            bool riding=ship.mode==Guidance.Joining || ship.mode==Guidance.Highway;
+            int flow=Atlas.OnRing(ship.sector) ? riding?ship.direction:
+                ship.FlowFor(camera.transform.forward,Nearest(ship.sector,ship.position)) : 0;
+            string entry=riding?"ВЫХОД":flow==0?"К КОЛЬЦУ":Names[GreatRing.Exit(ship.sector,flow)].ToUpperInvariant();
+            Text(w-458,84,"F   "+entry,15,flow<0?mint:cyan,Left,173);
+            Text(w-35,84,"G   АВТОПИЛОТ       H   ПОМОЩЬ",15,cyan,RightAlign,252);
             if(!game.cockpit || (!game.focused && !game.instruments.hideRepeaters && w/h>=1.55f))
             {
                 Box(25,h-130,319,105,Fade(ink,.9f));
@@ -393,7 +398,7 @@ namespace Gex
             }
             string msg=ship.AtBoundary?"Граница сектора   /   выбери врата":
                 game.Count(game.engine)==0?"Проверь двигатели в доке или нажми 2":game.clock<game.until?game.notice:
-                ship.mode==Guidance.Highway?"F    Выход с магистрали":game.clock<9?"ЛКМ   Поворот     Shift + Пробел   Следование":"";
+                ship.mode==Guidance.Highway?"F  /  X    Выход с Кольца":game.clock<9?"ЛКМ   Поворот     Shift + Пробел   Следование":"";
             if(msg.Length>0){Box(w/2-262,34,480,39,Fade(ink,.83f));Text(w/2-22,53,msg,16,white,TextAnchor.MiddleCenter,469);}
             if(game.help)
             {
@@ -404,7 +409,7 @@ namespace Gex
                     "Q / E     Крен       Стрелки     Поворот       Z     Стабилизация",
                     "ЛКМ     Держать курсор       Shift + Пробел     Следование",
                     "М     Карта       T     Следующая цель       G     Автопилот",
-                    "F     На Кольцо и выход с него       Врата     Пролети сквозь",
+                    "F     Вход по взгляду / выход       Врата     Пролети сквозь",
                     "Пробел     Огонь       V     Камера       СКМ     Обзор       F2     Настройки",
                     "1 / 2 / 3    Модули     R    Центр сектора      F5 / F9    Запись / загрузка",
                     "B   Мир    E   Док    K   К доку    J   Добыча    F12   Снимок",

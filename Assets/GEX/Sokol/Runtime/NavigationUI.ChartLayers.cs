@@ -56,30 +56,41 @@ namespace Gex
             }
             foreach(int s in Atlas.Ring)
             {
-                int next=Next(s);
                 if(Offscreen(Project(Hex[s]),unit*2.5f))continue;
-                int samples=OverviewChart?13:31;
-                void Rail(Vector2 a,Vector2 b)
+                int samples=OverviewChart?17:36;
+                float gauge=OverviewChart?1.83f:Mathf.Max(2.5f,unit*GreatRing.Offset*.83f/Radius);
+                for(int sign=-1;sign<=1;sign+=2)
                 {
-                    var join=(b-a).normalized*.8f;
-                    Line(a-join,b+join,Fade(cyan,.16f),8.4f);
-                    Line(a-join,b+join,cyan,OverviewChart?3.2f:3.8f);
+                    var color=sign>0?cyan:mint;
+                    void RailLine(Vector2 a,Vector2 b)
+                    {
+                        var join=(b-a).normalized*.8f;
+                        Line(a-join,b+join,Fade(color,.16f),OverviewChart?4:6f);
+                        Line(a-join,b+join,color,OverviewChart?1.95f:2.7f);
+                    }
+                    Vector2 RailPoint(int id,float t)
+                    {
+                        var tangent=Tangent(id,t);
+                        return World(id,Lane(id,t))+new Vector2(tangent.z,tangent.x)*gauge*sign;
+                    }
+                    int next=GreatRing.Exit(s,sign);
+                    float start=sign>0?0:1;
+                    var point=RailPoint(s,start);
+                    for(int i=1;i<=samples;i++)
+                    {
+                        var end=RailPoint(s,start+sign*i/(float)samples);
+                        RailLine(point,end);
+                        point=end;
+                    }
+                    var incoming=RailPoint(next,start);
+                    RailLine(point,incoming);
+                    var dir=(incoming-point).normalized;
+                    var side=new Vector2(-dir.y,dir.x);
+                    var tip=Vector2.Lerp(point,incoming,.70f)+dir*2.2f;
+                    var wing=tip-dir*(OverviewChart?6:9);
+                    Line(tip,wing+side*4,ink,4);Line(tip,wing-side*4,ink,4);
+                    Line(tip,wing+side*4,color,2);Line(tip,wing-side*4,color,2);
                 }
-                var start=World(s,Lane(s,0));
-                for(int i=1;i<=samples;i++)
-                {
-                    var end=World(s,Lane(s,i/(float)samples));
-                    Rail(start,end);start=end;
-                }
-                var incoming=World(next,Gate(next,s));
-                Rail(start,incoming);
-                var dir=(incoming-start).normalized;
-                var side=new Vector2(-dir.y,dir.x);
-                var tip=(start+incoming)/2+dir*4.5f;
-                Line(tip,tip-dir*8+side*5,ink,5);
-                Line(tip,tip-dir*8-side*5,ink,5);
-                Line(tip,tip-dir*8+side*5,white,2.4f);
-                Line(tip,tip-dir*8-side*5,white,2.4f);
             }
         }
 

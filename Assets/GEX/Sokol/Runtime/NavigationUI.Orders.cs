@@ -146,7 +146,7 @@ namespace Gex
         void Fleet()
         {
             float x=X+20,b=Mid-40,r=Right+20;
-            Head(40,181,"Корабли",278);
+            Head(40,181,fleetMode==0 && sim.pilot!=null?sim.pilot.company:"Корабли",278);
             Btn(39,218,132,"Мои",()=>{fleetMode=0;vessel=sim.personalShip;scroll[0]=0;},fleetMode==0,34);
             Btn(176,218,143,"В секторе",()=>{fleetMode=1;sector=ship.sector;scroll[0]=0;},fleetMode==1,34);
             fleet.Clear();
@@ -164,7 +164,7 @@ namespace Gex
             Head(x,181,helm?game.CraftName:v.Plan.name,b,v.CallSign,mint);
             PairLine(x,230,b,"Местоположение",Names[v.sector],Colors[v.sector]);
             PairLine(x,263,b,"Задача",helm?"Вы у штурвала":Sim.Tasks[(int)v.task]);
-            PairLine(x,296,b,"Капитан",helm?"Вы":v.captain<0?"Вакансия":sim.people[v.captain].name);
+            PairLine(x,296,b,"Капитан",helm?(sim.pilot?.name??"Вы"):v.captain<0?"Вакансия":sim.people[v.captain].name);
             PairLine(x,329,b,"Состояние корпуса",v.health+"%",v.health>55?mint:amber);
             Gauge(x,353,b,v.health/100f,mint);
             if(helm)

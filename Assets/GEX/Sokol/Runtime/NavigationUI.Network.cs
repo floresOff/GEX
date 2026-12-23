@@ -17,7 +17,7 @@ namespace Gex
                 if(s.owner==Atlas.Player) estate++;
             }
             foreach(var v in sim.ships) if(v.Active){count++;if(v.owner==Atlas.Player)owned++;}
-            Head(40,181,"Ваш рейс",278,sim.Flagship.Plan.size,cyan);
+            Head(40,181,sim.pilot?.company??"Ваш рейс",278,sim.Flagship.Plan.size,cyan);
             Text(40,235,game.CraftName,26,white,Left,284);
             PairLine(40,279,278,"Корабли",owned.ToString());
             PairLine(40,312,278,"Объекты",estate.ToString());
@@ -64,6 +64,7 @@ namespace Gex
                 Text(x+17,y+43,e.text,16,white,Left,b-29);
             });
             float r=Right+20;
+            if(pilotFile && sim.pilot!=null){PilotFile(r,317);return;}
             Head(r,181,"Мир",317,Size+" секторов");
             PairLine(r,231,317,"Жители",sim.people.Count.ToString());
             PairLine(r,262,317,"Корабли",count.ToString());
@@ -71,7 +72,8 @@ namespace Gex
             PairLine(r,324,317,"Верфи",yards.ToString());
             PairLine(r,355,317,"Доставки",sim.ledger.voyages.ToString("N0"),mint);
             PairLine(r,386,317,"Спущено судов",sim.ledger.launches.ToString("N0"),mint);
-            Head(r,436,"Первая поставка",317);
+            if(sim.pilot!=null)Btn(r,413,317,"Пилот   ·   "+sim.pilot.name,()=>pilotFile=true,false,42,cyan);
+            else Head(r,436,"Первая поставка",317);
             Copy(r,489,312,"Выбери заявку и нажми «Принять». На экране заявки проложи курс к источнику. В доке купи товар, затем доставь его заказчику. Для руды держи J возле жилы.",16,6,white);
             Btn(r,End-106,317,"Открыть заявки",()=>Go(Page.Freight),true);
             Btn(r,End-56,317,"Станции поблизости",()=>OpenSector(ship.sector));

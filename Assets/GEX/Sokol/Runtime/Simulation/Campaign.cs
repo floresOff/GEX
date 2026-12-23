@@ -23,7 +23,8 @@ namespace Gex
             if(world==null || flight==null || world.version!=World.Format ||
                 (uint)flight.sector>=Atlas.Count || flight.sector!=world.Flagship.sector ||
                 (uint)flight.target.sector>=Atlas.Count || !Enum.IsDefined(typeof(Landmark),flight.target.kind) ||
-                !Enum.IsDefined(typeof(Guidance),flight.mode) || !(fraction>=0 && fraction<1) ||
+                !Enum.IsDefined(typeof(Guidance),flight.mode) || (flight.direction!=1 && flight.direction!=-1) ||
+                !(flight.lane>=0 && flight.lane<=1) || !(fraction>=0 && fraction<1) ||
                 !(flight.position.magnitude<=SectorNetwork.Radius+1) || !(flight.velocity.magnitude<3000) ||
                 !(Quaternion.Dot(flight.attitude,flight.attitude)>.95f) || !(flight.target.point.magnitude<10000))
                 throw new InvalidDataException("Состояние полёта повреждено");

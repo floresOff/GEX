@@ -58,6 +58,51 @@ public class SokolFlightTestsSimulation
         Assert.AreEqual(Guidance.Manual,f.mode);
         Assert.Greater(f.velocity.magnitude,200);
     }
+    [TestCase(-1)]
+    [TestCase(1)]
+    public void FacingChoosesTheLaneEvenWhenMapAndNoseDisagree(int sign)
+    {
+        foreach(int s in Atlas.Ring)
+        {
+            for(int j=0;j<=32;j++)
+            {
+                float t=j/32f;
+                Assert.Greater((Rail(s,t,-1)-Rail(s,t,1)).magnitude,80);
+                float meters=GreatRing.Along(s,t,sign);
+                Assert.AreEqual(t,GreatRing.Parameter(s,meters,sign),.0001f);
+                Assert.Less(Rail(s,t,sign).magnitude,Radius);
+            }
+            var eye=Tangent(s,.5f)*sign;
+            var model=new FlightModel {sector=s,visited=1<<s,attitude=Quaternion.LookRotation(-eye),
+                target=new Destination(GreatRing.Exit(s,-sign),Landmark.Port)};
+            model.JoinFacing(eye);
+            Assert.AreEqual(sign,model.direction);
+            Assert.AreEqual(GreatRing.Exit(s,sign),model.RingExit);
+            for(int n=0;n<5500 && model.transits<Atlas.Ring.Length;n++)Tick(model,1,dt:.02f);
+            Assert.AreEqual(Atlas.Ring.Length,model.transits);
+            Assert.AreEqual(s,model.sector);
+            Assert.AreEqual(Guidance.Highway,model.mode);
+            Assert.AreEqual(850,model.velocity.magnitude,.1f);
+            model.Advance(.02f,0,Vector3.zero,Vector2.up,false,false,2);
+            Assert.AreEqual(Guidance.Manual,model.mode);
+            Assert.Greater(model.velocity.magnitude,200);
+        }
+    }
+
+    [Test]
+    public void ManualLaneEntryUsesGazeAndCannotInstantlyRecapture()
+    {
+        var f=new FlightModel{position=Vector3.up*150,velocity=Vector3.down*35};
+        var gaze=-Tangent(0,.5f);
+        f.CaptureRing(gaze);
+        f.position=Vector3.up*50;
+        f.CaptureRing(gaze);
+        Assert.AreEqual(Guidance.Joining,f.mode);
+        Assert.AreEqual(-1,f.direction);
+        f.Cancel();f.CaptureRing(gaze);
+        Assert.AreEqual(Guidance.Manual,f.mode);
+    }
+
     [Test]
     public void AutopilotCanReachAllStationsFromEachSector()
     {

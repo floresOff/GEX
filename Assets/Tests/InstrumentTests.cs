@@ -79,6 +79,7 @@ public class InstrumentTests
         yield return null;
         var camera=Camera.main;
         var demo=camera.GetComponent("SokolDemo");
+        demo.GetType().GetMethod("OpenTestFlight").Invoke(demo,null);
         var type=demo.GetType();
         object Call(string method,params object[] args)=>type.GetMethod(method).Invoke(demo,args);
         object Prop(string name)=>type.GetProperty(name).GetValue(demo);

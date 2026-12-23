@@ -214,6 +214,11 @@ namespace Gex.Universe
             dock=id; Flagship.dock=id;
             return Say("Стыковка · "+s.name+CharterDock(),true);
         }
-        public void Undock() { dock=-1; Flagship.dock=-1; }
+        public void Undock()
+        {
+            if(pilot!=null && dock>=0)pilot.departed=true;
+            dock=-1;
+            Flagship.dock=-1;
+        }
     }
 }

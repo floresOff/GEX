@@ -14,7 +14,7 @@ namespace Gex
         readonly List<Object> owned=new();
         readonly GameObject[] regions=new GameObject[Size];
         SokolDemo game;
-        Material steel,white,orange,lit,glass,rock,skyMat,route,signal;
+        Material steel,white,orange,lit,glass,rock,skyMat,route,counterflow,signal;
         Transform sky;
         int active=-1;
         Material Paint(Material source,Color color)
@@ -35,6 +35,7 @@ namespace Gex
             rock=Paint(baseMat,new Color32(116,109,108,255));
             lit=Paint(game.starlight,new Color(1.7f,1.36f,.81f));
             route=Paint(game.starlight,new Color(.15f,.89f,1.3f));
+            counterflow=Paint(game.starlight,new Color(.22f,1.2f,.63f));
             var dome=GameObject.CreatePrimitive(PrimitiveType.Sphere);
             Destroy(dome.GetComponent<Collider>());
             sky=dome.transform;
@@ -134,17 +135,23 @@ namespace Gex
                     Part(route,gate+q*Vector3.up*152,new Vector3(5,5,61),q);
                 }
             }
-            for(int j=1;Atlas.OnRing(s) && j<80;j++)
+            if(Atlas.OnRing(s))
+            for(int direction=-1;direction<=1;direction+=2)
+            for(int j=1;j<100;j++)
             {
-                float t=j/80f;
-                var pos=Lane(s,t);
-                var f=Quaternion.LookRotation(Tangent(s,t));
-                if(j%5==0) Ring(pos,f,46,2,steel,route,18);
-                foreach(int sign in new[]{-1,1})
+                float t=j/100f;
+                var pos=Rail(s,t,direction);
+                var f=Quaternion.LookRotation(GreatRing.Heading(s,t,direction).Vector());
+                var lamp=direction>0?route:counterflow;
+                if(j%8==0)Ring(pos,f,34,1.85f,steel,lamp,20);
+                float span=Mathf.Min(28,(Rail(s,t+.01f,direction)-pos).magnitude*.84f);
+                for(int sign=-1;sign<=1;sign+=2)
                 {
-                    var p=pos+f*new Vector3(36*sign,-21,0);
-                    Part(route,p,new Vector3(.65f,.7f,21),f);
-                    Part(steel,p+Vector3.down*1.2f,new Vector3(2,1.5f,28),f);
+                    var p=pos+f*new Vector3(26*sign,-18,0);
+                    Part(lamp,p,new Vector3(.88f,.72f,span),f);
+                    Part(steel,p+Vector3.down*1.1f,new Vector3(2,1.52f,span+1),f);
+                    if(j%3==0)
+                        Rod(lamp,pos+f*new Vector3(sign*9,-21,-6),pos+f*new Vector3(0,-21,6),1.2f);
                 }
             }
             var rng=new System.Random(137*s+83);

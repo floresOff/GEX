@@ -108,7 +108,7 @@ namespace Gex.Universe
             new(-1479,128,-409), new(1458,-115,-762) };
 
 
-        // The Great Ring is one directed lane. Every pair of gates also permits normal flight both ways.
+        // The Great Ring is one pair of opposing lanes. Every pair of gates also permits normal flight both ways.
         public static readonly int[] Ring = {0,4,5,8,9,10,6,7,12,13};
         public static readonly int[][] Links = new int[Count][];
         static readonly int[] Index = new int[Count];

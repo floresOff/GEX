@@ -151,13 +151,21 @@ namespace Gex.Universe
                 {
                     int faction=f<groups*3/4 ? Atlas.Rulers[s] : Roll(Atlas.Nations);
                     int race=faction==5 ? (f<4?f:Roll(4)) : Math.Max(0,faction-1);
+                    // Each capital admits exchange students from all four peoples.
+                    if(IsCapital(s) && f<4)
+                    {
+                        race=f;
+                        if(faction!=5 && Math.Max(0,faction-1)!=race)faction=Pilot.NativeAcademy(race);
+                    }
                     string surname=Family[race][Roll(Family[race].Length)];
                     int first=people.Count;
                     for (int n=0;n<4;n++)
                     {
                         string given=Given[race][Roll(Given[race].Length)];
+                        bool father=f==0 && n==0 && race==0 && IsCapital(s);
+                        if(father)given=Given[race][new[]{1,4,5,6,10,19}[Atlas.Rulers[s]]];
                         int initial=Array.IndexOf(Given[race],given);
-                        for(int attempt=1;attempt<Given[race].Length && used.Contains(given+" "+surname);attempt++)
+                        for(int attempt=1;!father && attempt<Given[race].Length && used.Contains(given+" "+surname);attempt++)
                             given=Given[race][(initial+attempt)%Given[race].Length];
                         string name=given+" "+surname;
                         string unique=name;

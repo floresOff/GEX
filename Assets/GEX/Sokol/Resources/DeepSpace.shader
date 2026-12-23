@@ -1,6 +1,6 @@
 Shader "GEX/DeepSpace"
 {
-    Properties { _Tint("Sector",Color)=(0.2,0.7,1,1) _Index("Seed",Float)=0 }
+    Properties { _Tint("Sector",Color)=(0.2,0.7,1,1) _Index("Seed",Float)=0 _PortView("Hangar",Float)=0 }
     SubShader
     {
         Tags {"Queue"="Background" "RenderType"="Background"}
@@ -12,7 +12,7 @@ Shader "GEX/DeepSpace"
             #pragma fragment frag
             #include "UnityCG.cginc"
             float4 _Tint;
-            float _Index;
+            float _Index, _PortView;
             struct V { float4 pos:SV_POSITION; float3 ray:TEXCOORD0; };
             V vert(float4 p:POSITION)
             {
@@ -57,22 +57,60 @@ Shader "GEX/DeepSpace"
                 float3 light=normalize(float3(-.72,.34,.8));
                 float sun=length(d-light);
                 c+=float3(1,.71,.39)*(.025/(.008+sun*sun)+7*smoothstep(.021,.017,sun));
-                float3 planet=normalize(float3(.72-.44*_Index,.32+.1*sin(_Index*8),1));
-                float3 offset=(d*dot(d,planet)-planet)/.37;
+                // The same orbits are visible from the city windows and on departure.
+                float seed=_Index*2.399963;
+                float3 planet=normalize(float3(sin(seed+.57),.22+.25*sin(seed*1.74),cos(seed+.57)));
+                if(_Index==0)planet=normalize(float3(.72,.32,1));
+                if(_PortView>.5)planet=normalize(float3(-.44,.125,-1));
+                bool gas=fmod(_Index,4)==2 || _Index==5;
+                bool sunWorld=_Index==15;
+                float radius=_PortView>.5?.34:(_Index==0?.37:.16+.12*(1+sin(seed+.11)));
+                float front=dot(d,planet);
+                float3 offset=(d*front-planet)/radius;
                 float r=length(offset);
-                if(dot(d,planet)>.7)
+                float3 axis=normalize(float3(.52*cos(seed),1,.43*sin(seed+.43)));
+                float3 litSide=_PortView>.5?normalize(float3(-.7,.45,.56)):light;
+                // Thin annulus with the far half occluded by the planet.
+                if((gas || _Index==7) && front>.45 && abs(dot(d,axis))>.002)
                 {
-                    c+=exp(-abs(r-1)*34)*(.08+tint*.24);
+                    float t=dot(planet,axis)/dot(d,axis);
+                    float3 plane=d*t-planet;
+                    float a=length(plane)/radius;
+                    if(a>1.18 && a<1.78 && (r>1 || t<front))
+                    {
+                        float shade=smoothstep(.86,1.02,length(plane-litSide*min(0,dot(plane,litSide)))/radius);
+                        float bits=noise(float3(a*140,0,_Index));
+                        float bands=.52+.35*sin(a*40)+.18*bits;
+                        bands*=smoothstep(.007,.032,abs(a-1.42));
+                        c=lerp(c,(.09+tint*.43)*shade,saturate(bands)*.84);
+                    }
+                }
+                if(front>.75)
+                {
+                    float3 atmo=sunWorld?float3(.15,.55,1):tint;
+                    c+=exp(-abs(r-1)*32)*(.05+atmo*.23);
                     if(r<1)
                     {
                         float3 n=offset-d*sqrt(saturate(1-r*r));
-                        float diffuse=saturate(dot(n,light));
-                        float land=cloud(n*5+3);
-                        float clouds=smoothstep(.48,.74,cloud(n*17+2*land));
+                        float diffuse=saturate(dot(n,litSide));
+                        float u=dot(n,axis);
+                        float land=cloud(n*5+seed);
+                        float clouds=smoothstep(.47,.72,cloud(n*17+2*land+seed));
                         float3 ocean=lerp(tint*.16,tint*.58,smoothstep(.43,.58,land));
+                        if(sunWorld)ocean=lerp(float3(.012,.065,.22),float3(.21,.32,.16),smoothstep(.474,.493,land));
                         float3 ground=lerp(ocean,float3(.63,.65,.76),clouds*.82);
-                        c=float3(.003,.007,.018)+ground*(.025+diffuse*.64);
-                        c+=(.14+tint)*pow(r,12)*(.24+diffuse);
+                        if(gas)
+                        {
+                            float bands=noise(float3(u*26+2*land,_Index,u*8));
+                            ground=lerp(tint*.19,.28+.56*tint,bands+.14*sin(120*u+land*8));
+                        }
+                        c=float3(.003,.007,.018)+ground*(.027+diffuse*.81);
+                        if(!gas && land>.495)
+                        {
+                            float towns=smoothstep(.58,.68,noise(n*27))*stars(n*180,.68);
+                            c+=float3(1,.64,.27)*towns*saturate(1-diffuse*7);
+                        }
+                        c+=(.14+atmo)*pow(r,12)*(.24+diffuse);
                     }
                 }
                 return float4(c,1);

@@ -68,6 +68,14 @@ namespace Gex.Universe
             Require(sites.Count>=Atlas.Count && sites.Count<=Atlas.Count*20 && ships.Count>0,"world size");
             Require(bank.Length==Player+1 && people.Count>0 && treaties.Count==Atlas.Nations*(Atlas.Nations-1)/2,"polities");
             Require(personalShip>=0 && personalShip<ships.Count && Flagship.owner==Player && Flagship.captain<0,"flagship");
+            Require(danger.Length==Atlas.Count && protection.Length==Atlas.Count,"sector data");
+            for(int s=0;s<Atlas.Count;s++)Require(sites[s].sector==s,"missing main port");
+            if(pilot!=null)
+            {
+                Require(pilot.Valid && pilot.graduationCity==HomeCity(Atlas.Capitals[pilot.academy]),"pilot license");
+                Require((uint)pilot.father<people.Count && people[pilot.father].race==pilot.race,"pilot family");
+                Require((uint)pilot.giftShip<ships.Count && ships[pilot.giftShip].owner==Player,"gift ship");
+            }
             Require(Room>=0 && dock>=-1 && dock<sites.Count && Flagship.dock==dock,"cargo or docking");
             Require(TotalMoney()==ledger.money,"money conservation");
             Require(clearing.Length==Atlas.Nations,"transit accounts");
