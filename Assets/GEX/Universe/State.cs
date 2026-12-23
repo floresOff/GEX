@@ -23,6 +23,7 @@ namespace Gex.Universe
         public int buildLeft, builder=-1, created, commissioned;
         public int condition=85, residents, workers, shortage=-1, shortageSince, orders, homeCount;
         public long balance, turnover;
+        public int procurement;
         public int orderOwner=-1, orderLeft, orderTime;
         public Hull order;
         public bool paused;
@@ -104,7 +105,7 @@ namespace Gex.Universe
         public long[] opening=new long[Goods.Count], extracted=new long[Goods.Count], made=new long[Goods.Count],
             processed=new long[Goods.Count], used=new long[Goods.Count], installed=new long[Goods.Count],
             construction=new long[Goods.Count], losses=new long[Goods.Count], delivered=new long[Goods.Count];
-        public long money;
+        public long money, transitPaid;
         public int voyages, batches, commissions, launches, retirements, migrations, ballots, incidents, fulfilled, hires;
     }
 
@@ -121,6 +122,7 @@ namespace Gex.Universe
         public List<Chronicle> events=new List<Chronicle>();
         public List<Contract> jobs=new List<Contract>();
         public long[] bank=new long[Atlas.Nations+1], reserved=new long[Atlas.Nations+1];
+        public long[] clearing=new long[Atlas.Nations];
         public int[] standing=new int[Atlas.Nations], danger=new int[Atlas.Count], protection=new int[Atlas.Count];
         public int[] cargo=new int[Goods.Count], prices=new int[Goods.Count*Samples], ticker=new int[Goods.Count];
         public int[] delegation=new int[Atlas.Nations*3];

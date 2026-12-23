@@ -108,6 +108,7 @@ namespace Gex.Universe
             var s=sites[station];
             if(amount<=0 || amount>Limit(s,g,buying)) return Say("Объём или доступный бюджет изменились");
             int total=Total(s,g,amount,buying);
+            long before=bank[Player];
             int delta=buying ? amount : -amount;
             s.Store[g]-=delta; cargo[g]+=delta;
             if(buying) Transfer(Player,s.owner,total);
@@ -128,7 +129,10 @@ namespace Gex.Universe
                     CompleteFreight(s,g,amount);
                 }
             }
-            return Say((buying ? "В трюме · " : "Поставка · ")+Name[g]+" × "+amount+"   "+(buying ? "−" : "+")+total+" кр.",true);
+            long bonus=buying?0:bank[Player]-before-total;
+            string detail=s.owner==Player?"":(buying?"   −":"   +")+total.ToString("N0")+" кр.";
+            if(bonus>0) detail+="   /   Премия  +"+bonus.ToString("N0")+" кр.";
+            return Say((buying ? "В трюме · " : "Поставка · ")+Name[g]+" × "+amount+detail,true);
         }
 
         public bool LoadModule(int g,bool install)
@@ -144,6 +148,7 @@ namespace Gex.Universe
             }
             else
             {
+                if(g==Engine && locker[g]<=1) return Say("На корабле нужен хотя бы один двигатель");
                 if(locker[g]<1 || Room<Size[g]) return Say("Нет съёмного модуля или места в трюме");
                 locker[g]--;cargo[g]++;
             }

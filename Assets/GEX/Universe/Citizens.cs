@@ -214,7 +214,9 @@ namespace Gex.Universe
                     var employer=sites[p.station];
                     int wage=p.job==Profession.Director ? 110 : p.job==Profession.Technician ? 70 :
                         p.job==Profession.Delegate ? 90 : 22;
+                    int before=p.wealth;
                     Pay(employer.owner,p,wage);
+                    employer.balance-=p.wealth-before;
                     if(p.job==Profession.Director && employer.owner==Player && p.relation<90) p.relation++;
                 }
                 var home=sites[p.home];

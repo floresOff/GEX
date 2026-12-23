@@ -25,10 +25,10 @@ public class SokolFlightTestsSimulation
         Assert.Less(f.velocity.x,0);
     }
     [Test]
-    public void AllEightGateDirectionsAndRimMiss()
+    public void EveryGateDirectionAndRimMiss()
     {
         for(int s=0;s<Size;s++)
-        foreach(int to in new[]{Next(s),Prev(s)})
+        foreach(int to in Gex.Universe.Atlas.Links[s])
         {
             var gate=Gate(s,to);
             var d=gate.normalized;
@@ -70,7 +70,7 @@ public class SokolFlightTestsSimulation
     [Test]
     public void GateAndLaneShareEndpoints()
     {
-        for(int i=0;i<4;i++)
+        for(int i=0;i<Size;i++)
         {
             Assert.AreEqual(Gate(i,Prev(i)),Lane(i,0));
             Assert.AreEqual(Gate(i,Next(i)),Lane(i,1));

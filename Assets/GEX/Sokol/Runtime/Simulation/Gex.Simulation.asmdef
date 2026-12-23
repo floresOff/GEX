@@ -1,1 +1,1 @@
-{"name":"Gex.Simulation"}
+{"name":"Gex.Simulation","references":["Gex.Universe"]}

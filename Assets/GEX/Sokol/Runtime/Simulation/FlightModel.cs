@@ -4,10 +4,13 @@ using static Gex.SectorNetwork;
 namespace Gex
 {
     public enum Guidance { Manual, Pilot, Joining, Highway }
+    [System.Serializable]
     public sealed class FlightModel
     {
         public const float TurnSpeed=68;
         public readonly MouseHelm helm=new();
+        [System.NonSerialized] public Universe.World world;
+        [System.NonSerialized] public float cruise=205, agility=1;
         public int sector, visited=1, transits;
         public Vector3 position, velocity, angular;
         public Quaternion attitude=Quaternion.identity;
@@ -69,6 +72,10 @@ namespace Gex
             if(lane>=1)
             {
                 lane-=1;
+                if(Prev(Next(sector))!=sector)
+                {
+                    Enter(Next(sector)); Cancel(); return;
+                }
                 sector=Next(sector);
                 visited|=1<<sector; transits++;
             }
@@ -82,7 +89,11 @@ namespace Gex
             float distance=delta.magnitude;
             bool joining=mode==Guidance.Joining;
             bool gate=!joining && (target.sector!=sector || target.IsGate);
-            float standOff=joining||gate?0:target.kind==Landmark.Port?225:target.kind==Landmark.Belt?175:8;
+            float standOff=joining||gate ? 0 : target.kind switch
+            {
+                Landmark.Port=>225, Landmark.Facility=>180, Landmark.Resource or Landmark.Belt=>175,
+                Landmark.Ship=>95, _=>8
+            };
             if(distance<standOff+8 && !gate)
             {
                 if(joining){mode=Guidance.Highway;Ride(dt);}
@@ -126,11 +137,11 @@ namespace Gex
             }
             else
             {
-                angular=Vector3.Lerp(angular,Vector3.Scale(turn,new Vector3(TurnSpeed,TurnSpeed,106)),1-Mathf.Exp(-dt/helm.response));
+                angular=Vector3.Lerp(angular,Vector3.Scale(turn,new Vector3(TurnSpeed,TurnSpeed,106)*agility),1-Mathf.Exp(-dt/helm.response));
                 attitude=(attitude*Quaternion.Euler(angular*dt)).normalized;
                 bool boosting=burn && boost>0 && !brake;
                 boost=Mathf.Clamp01(boost+dt*(boosting?-.23f:burn?0:.092f));
-                float limit=102.5f*engines;
+                float limit=cruise*engines*.5f;
                 throttle=Mathf.Clamp(throttle+power*dt*105,-48,limit);
                 strafe=Vector2.ClampMagnitude(strafe,1);
                 var local=attitude*new Vector3(strafe.x,strafe.y,0);
@@ -152,9 +163,8 @@ namespace Gex
                 }
                 position+=velocity*dt;
             }
-            int next=Next(sector), prev=Prev(sector);
-            if(Crossed(last,position,Gate(sector,next))) {Enter(next);return;}
-            if(Crossed(last,position,Gate(sector,prev))) {Enter(prev);return;}
+            foreach(int destination in Universe.Atlas.Links[sector])
+                if(Crossed(last,position,Gate(sector,destination))) {Enter(destination);return;}
             var away=position-Port[sector];
             if(away.sqrMagnitude<150*150)
             {

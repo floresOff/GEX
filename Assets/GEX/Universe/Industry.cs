@@ -120,7 +120,7 @@ namespace Gex.Universe
             new("Курьер", "S", Duty.Trade, 42, 275, 4, 1, 1),
             new("Грузовой корабль", "M", Duty.Trade, 84, 212, 9, 2, 2, A(Goods.Turret)),
             new("Тяжёлый транспорт", "L", Duty.Trade, 156, 162, 18, 3, 3, A(Goods.Turret,2)),
-            new("Пассажирский рейс", "M", Duty.Transport, 48, 260, 8, 2, 2, A(Goods.Kit,2)),
+            new("Пассажирский лайнер", "M", Duty.Transport, 48, 260, 8, 2, 2, A(Goods.Kit,2)),
             new("Строитель", "L", Duty.Build, 140, 180, 17, 3, 3, A(Goods.Kit,4), A(Goods.Drill)),
             new("Корвет", "M", Duty.Escort, 42, 240, 9, 2, 2, A(Goods.Gun,2), A(Goods.Launcher), A(Goods.Missile,8)),
             new("Эсминец", "L", Duty.Escort, 70, 190, 18, 4, 4, A(Goods.Gun,4), A(Goods.Turret,3), A(Goods.Launcher,2), A(Goods.Missile,16)),

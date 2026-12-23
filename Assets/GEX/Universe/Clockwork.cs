@@ -6,6 +6,13 @@ namespace Gex.Universe
 {
     public sealed partial class World
     {
+        public static int Replenishment(Deposit field)
+        {
+            // Different orbits intercept different streams of ice and ejecta. Only unclaimed raw deposits replenish.
+            int baseline=field.good==Ore ? 6 : field.good==Ice ? 5 : field.good==Gas ? 3 : 2;
+            return baseline+field.sector%3;
+        }
+
         public void Advance(int seconds)
         {
             for(int i=0;i<seconds;i++) Step();
@@ -18,7 +25,7 @@ namespace Gex.Universe
             {
                 // A slow influx of unprocessed material into the belt. Only extraction creates cargo.
                 foreach(var field in fields)
-                    field.reserve=Math.Min(field.capacity,field.reserve+3);
+                    field.reserve=Math.Min(field.capacity,field.reserve+Replenishment(field));
             }
             Climate();
             Society();
@@ -62,7 +69,16 @@ namespace Gex.Universe
             Require(personalShip>=0 && personalShip<ships.Count && Flagship.owner==Player && Flagship.captain<0,"flagship");
             Require(Room>=0 && dock>=-1 && dock<sites.Count && Flagship.dock==dock,"cargo or docking");
             Require(TotalMoney()==ledger.money,"money conservation");
+            Require(clearing.Length==Atlas.Nations,"transit accounts");
+            long net=0;
+            foreach(long transfer in clearing)net+=transfer;
+            Require(net==0 && ledger.transitPaid>=0,"transit insurance balance");
             long[] due=new long[bank.Length];
+            foreach(var s in sites)
+            {
+                Require(s.procurement>=0 && s.procurement<=(s.Building ? BuildReserve(s.kind) : 0),"construction budget");
+                due[s.owner]+=s.procurement;
+            }
             int[] claims=new int[fields.Count];
             int[,] inbound=new int[sites.Count,Count], outbound=new int[sites.Count,Count];
             var names=new HashSet<string>();

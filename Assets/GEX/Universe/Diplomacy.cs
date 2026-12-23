@@ -163,6 +163,36 @@ namespace Gex.Universe
             v.task=Activity.Returning; v.goal=goal;
         }
 
+        // Gate operators insure one another against a persistent trade deficit.
+        // Settle twice a day, between treasuries only. Even a hostile state may keep
+        // operating the civilian lanes. Existing contracts and player funds are untouched.
+        void SettleTransit()
+        {
+            long free=0;
+            for(int i=0;i<Atlas.Nations;i++) free+=Available(i);
+            long mean=free/Atlas.Nations;
+            if(mean<1) return;
+            long floor=mean*2/5;
+            for(int i=0;i<Atlas.Nations;i++)
+            {
+                int recipient=(i+tick/(Day/2))%Atlas.Nations;
+                long gap=floor-Available(recipient);
+                if(gap<=0) continue;
+                int donor=0;
+                for(int f=1;f<Atlas.Nations;f++)
+                    if(Available(f)>Available(donor)) donor=f;
+                long excess=Available(donor)-mean;
+                int amount=(int)Math.Min(Math.Min(excess/30,32000L),Math.Max(1L,gap/8));
+                if(amount<=0) continue;
+                Transfer(donor,recipient,amount);
+                clearing[donor]-=amount; clearing[recipient]+=amount;
+                ledger.transitPaid+=amount;
+                if(tick%(Day*5)==0)
+                    News("Страхование транзита · "+Atlas.States[donor]+" → "+Atlas.States[recipient]+" · "+amount+" кр.",
+                        Location(people[delegation[recipient*3]]),-1,delegation[recipient*3],4);
+            }
+        }
+
         void Climate()
         {
             if(tick%(Day/2)==1)
@@ -182,7 +212,7 @@ namespace Gex.Universe
                     danger[s]=Clamp(danger[s]+Roll(7)-1+deprivation/30,8,90);
                 }
             }
-            if(tick%(Day/2)==0) Council();
+            if(tick%(Day/2)==0) { Council(); SettleTransit(); }
         }
     }
 }

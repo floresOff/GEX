@@ -1,0 +1,145 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Gex;
+using Gex.Universe;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+public class LivingWorldTests
+{
+    const string Scene="Assets/GEX/Sokol/SokolFlight.unity";
+
+    [Test]
+    public void TravelToEveryOrbitalDistrictAndResource()
+    {
+        var world=World.Found();
+        foreach(var site in world.sites)
+        {
+            var f=new FlightModel { sector=(site.sector+4)%Atlas.Count, world=world };
+            f.Navigate(Destination.For(site));
+            for(int i=0;i<4000 && f.mode==Guidance.Pilot;i++)f.Advance(.02f,0,Vector3.zero,Vector2.zero,false,false,2);
+            Assert.AreEqual(site.sector,f.sector,site.name);
+            Assert.AreEqual(Guidance.Manual,f.mode,site.name);
+            Assert.Less((f.position-site.pos.Vector()).magnitude,330f,site.name);
+            Assert.Less(f.velocity.magnitude,1f,site.name);
+        }
+        foreach(var field in world.fields)
+        {
+            var f=new FlightModel {sector=field.sector,world=world};
+            f.Navigate(Destination.For(field));
+            for(int i=0;i<2200 && f.mode==Guidance.Pilot;i++)f.Advance(.02f,0,Vector3.zero,Vector2.zero,false,false,2);
+            Assert.AreEqual(Guidance.Manual,f.mode,field.id.ToString());
+            Assert.Less((f.position-field.pos.Vector()).magnitude,360f);
+        }
+    }
+
+    [Test]
+    public void FileRoundTripWithTradeAndConstructionInProgress()
+    {
+        var w=World.Found(219);
+        Assert.IsTrue(w.Build(3,1,Site.City));
+        Assert.IsTrue(w.OrderShip(1,Hull.Courier));
+        w.Advance(23);
+        var f=new FlightModel {world=w};
+        f.Navigate(Destination.For(w.sites[10]));
+        var save=new Campaign { world=w,flight=f,cockpit=true,fraction=.35f,pendingBerth=11,disabled=1<<Goods.Gun };
+        string path=Path.Combine(Application.temporaryCachePath,"GexTests",Guid.NewGuid()+".test");
+        save.Write(path);
+        var copy=Campaign.Read(path);
+        Assert.IsTrue(copy.cockpit);
+        Assert.AreEqual(.35f,copy.fraction);
+        Assert.AreEqual(11,copy.pendingBerth);
+        Assert.AreEqual(1<<Goods.Gun,copy.disabled);
+        Assert.AreEqual(f.target.id,copy.flight.target.id);
+        Assert.AreEqual(f.target.label,copy.flight.target.label);
+        Assert.AreEqual(w.ledger.money,copy.world.TotalMoney());
+        Assert.IsTrue(copy.world.ships.Any(s=>s.quantity>0));
+        Assert.IsTrue(copy.world.sites.Last().Building);
+        copy.world.Advance(130); w.Advance(130);
+        copy.world.Validate();w.Validate();
+        Assert.AreEqual(JsonUtility.ToJson(w),JsonUtility.ToJson(copy.world));
+        save.Write(path);
+        Assert.AreEqual(153,Campaign.Read(path).world.tick);
+        File.WriteAllText(path,"truncated");
+        Assert.IsTrue(Campaign.TryRead(path,out var fallback,out var message),message);
+        Assert.AreEqual(23,fallback.world.tick);
+        Assert.IsFalse(Campaign.TryRead(path+".absent",out _,out _));
+        foreach(string file in new[]{path,path+".bak"}) if(File.Exists(file)) File.Delete(file);
+    }
+
+    [Test]
+    public void NoTradeDuplicatesOrFreeShips()
+    {
+        var w=World.Found();
+        Assert.IsTrue(w.OrderShip(1,Hull.Courier));
+        w.Step();
+        Assert.AreEqual(0,w.sites[1].orderLeft);
+        Assert.IsFalse(w.Trade(0,Goods.Water,2,true));
+        w.Advance(1000);
+        w.Validate();
+        Assert.Greater(w.ledger.voyages,200);
+        Assert.Greater(w.ledger.ballots,0);
+        Assert.Greater(w.ledger.batches,200);
+        Assert.Greater(w.ledger.extracted[Goods.Ore],50);
+        Assert.Greater(w.ledger.extracted[Goods.Gas],50);
+        Assert.Greater(w.ledger.installed[Goods.Frame],4);
+        Assert.AreEqual(1,w.ships.Count(s=>s.owner==World.Player && s.hull==Hull.Courier));
+        Assert.AreEqual(w.people.Count,w.people.Select(p=>p.name).Distinct().Count());
+    }
+
+    [UnityTest]
+    public IEnumerator PilotFromMineToMillAndCheckAllPanels()
+    {
+        yield return SceneManager.LoadSceneAsync(Scene);
+        yield return null;
+        var controller=Camera.main.GetComponent("SokolDemo");
+        var type=controller.GetType();
+        object Call(string method,params object[] args)=>type.GetMethod(method).Invoke(controller,args);
+        object Field(string name)=>type.GetField(name).GetValue(controller);
+        var w=(World)Field("world");
+        var model=(FlightModel)Field("flight");
+        var field=w.fields.Find(d=>d.good==Goods.Ore && d.sector==0);
+        var mill=w.sites.Find(s=>s.kind==Site.Metals && s.sector==0);
+        Assert.IsTrue(w.Accept(w.jobs.Find(c=>c.good==Goods.Ore)));
+        Call("SetCourse",Destination.For(field),false);
+        for(int i=0;i<60 && model.mode==Guidance.Pilot;i++) Call("Fly",1f,0f,Vector3.zero);
+        Call("Track");
+        long old=w.Cash;
+        for(int i=0;i<12;i++)
+        {
+            Assert.IsTrue(w.Mine(field.id),w.message);
+            w.Step();
+        }
+        Call("SetCourse",Destination.For(mill),true);
+        for(int i=0;i<60 && model.mode==Guidance.Pilot;i++) Call("Fly",1f,0f,Vector3.zero);
+        Assert.AreEqual(mill.id,w.dock);
+        Assert.IsTrue(w.Trade(mill.id,Goods.Ore,12,false),w.message);
+        Assert.Greater(w.Cash,old);
+        Assert.AreEqual(1,w.ledger.fulfilled);
+        Assert.IsTrue((bool)type.GetProperty("deskOpen").GetValue(controller));
+        var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+        var ui=type.GetField("hud",flags).GetValue(controller);
+        var page=ui.GetType().GetField("page",flags);
+        foreach(var tab in Enum.GetValues(page.FieldType))
+        {
+            page.SetValue(ui,tab);
+            yield return null;
+            yield return null;
+        }
+        Call("Berth");
+        Assert.AreEqual(-1,w.dock);
+        Call("SetCourse",Destination.For(w.sites[7]),true);
+        for(int i=0;i<80 && model.mode==Guidance.Pilot;i++)Call("Fly",1f,0f,Vector3.zero);
+        Assert.AreEqual(7,model.sector);
+        Assert.AreEqual(7,w.dock);
+        Assert.IsNotNull(GameObject.Find(Atlas.Names[7]));
+        w.Validate();
+        Assert.IsTrue(Resources.Load<Shader>("DriftGas").isSupported);
+        LogAssert.NoUnexpectedReceived();
+    }
+}

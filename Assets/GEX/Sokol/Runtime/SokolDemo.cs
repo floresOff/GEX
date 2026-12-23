@@ -7,7 +7,7 @@ using static Gex.SectorNetwork;
 namespace Gex
 {
     [RequireComponent(typeof(Camera))]
-    public sealed class SokolDemo : MonoBehaviour
+    public sealed partial class SokolDemo : MonoBehaviour
     {
         public SokolRig ship;
         public SokolModule gun, engine, shield;
@@ -32,7 +32,9 @@ namespace Gex
         public Camera View=>view;
         void Start()
         {
+            BeginCampaign();
             LoadControls();
+            ship.transform.SetPositionAndRotation(flight.position,flight.attitude);
             view=GetComponent<Camera>();
             view.farClipPlane=12500;
             space=new GameObject("Секторы").AddComponent<SectorView>();
@@ -43,6 +45,7 @@ namespace Gex
             ping=Tone(620,1070,.12f);
             jump=Tone(220,48,.85f);
             SetView(cockpit);
+            if(InPort){hud.Inspect(world.dock);Desk(true);}
         }
         AudioClip Tone(float a,float b,float duration)
         {
@@ -73,6 +76,15 @@ namespace Gex
 
         public void Toggle(SokolModule model)
         {
+            if(world!=null)
+            {
+                if(world.locker[Module(model)]==0) { Say("Нужен модуль из дока"); return; }
+                disabled^=1<<Module(model);
+                UpdateFittings();
+                Say(Universe.Goods.Name[Module(model)]+(Enabled(model)>0?" · включено":" · отключено"));
+                if(model==engine && Enabled(model)==0) { flight.Cancel(true); autoDock=-1; }
+                return;
+            }
             foreach(var slot in ship.mounts)
                 if (slot.Accepts(model))
                 {
@@ -83,6 +95,7 @@ namespace Gex
 
         public int Count(SokolModule model)
         {
+            if(world!=null && !IsSokol) return Enabled(model);
             int n=0;
             foreach(var slot in ship.mounts)
                 if (slot.Accepts(model) && slot.installed) n++;
@@ -97,13 +110,16 @@ namespace Gex
             view.nearClipPlane=inside?.025f:.25f;
             view.fieldOfView=(inside?67:52)+Mathf.Clamp01(speed/700)*9;
             ship.glazing.enabled=!inside;
+            bool show=inside || IsSokol;
+            if(ship.gameObject.activeSelf!=show) ship.gameObject.SetActive(show);
+            float offset=IsSokol ? 1f : (world.Flagship.Plan.size switch { "M"=>1.9f, "L"=>3.1f, "XL"=>4.5f,_=>1.2f });
             var t=ship.transform;
             if(inside)transform.SetPositionAndRotation(ship.pilotEye.position,ship.pilotEye.rotation);
             else
             {
                 var look=t.rotation*Quaternion.Euler(elevation,azimuth,0);
                 var shift=Vector3.ClampMagnitude(flight.velocity-t.forward*Vector3.Dot(flight.velocity,t.forward),80)*.014f;
-                transform.SetPositionAndRotation(t.position+t.up*1.6f-look*Vector3.forward*distance-shift,look);
+                transform.SetPositionAndRotation(t.position+t.up*1.6f-look*Vector3.forward*(distance*offset)-shift,look);
             }
             if(space)space.Follow(transform.position,clock);
         }
@@ -128,7 +144,13 @@ namespace Gex
                 Say("ПЕРЕХОД   /   "+Names[flight.sector].ToUpperInvariant(),true);
             }
             else if(old!=flight.mode && flight.mode==Guidance.Highway)Say("Захват магистрали");
-            else if(old==Guidance.Pilot && flight.mode==Guidance.Manual && speed<.1f && engines>0)Say("Точка достигнута");
+            else if(old==Guidance.Pilot && flight.mode==Guidance.Manual && speed<.1f && engines>0)
+            {
+                if(autoDock>=0 && world!=null && (world.sites[autoDock].pos.Vector()-flight.position).magnitude<=330)
+                    Berth();
+                else Say("Точка достигнута");
+            }
+            if(flight.mode!=Guidance.Pilot) autoDock=-1;
         }
 
         public void Pulse()
@@ -194,19 +216,20 @@ namespace Gex
         public void Map(bool open)
         {
             mapOpen=open;
-            if(open){SetMouse(false);help=false;}
+            if(open){Desk(false);SetMouse(false);help=false;}
             else waitForRelease=true;
         }
         public void Pilot()
         {
             Map(false);
             if(Count(engine)==0){Say("Нет двигателей");return;}
-            if(flight.mode==Guidance.Pilot){flight.Cancel();Say("Автопилот выключен");}
-            else {flight.Navigate(flight.target);Say("Автопилот   /   "+flight.target.Title);}
+            if(flight.mode==Guidance.Pilot){autoDock=-1;flight.Cancel();Say("Автопилот выключен");}
+            else SetCourse(flight.target);
         }
         public void ResetFlight()
         {
-            flight=new FlightModel();LoadControls();
+            if(world!=null) world.Undock();
+            autoDock=-1; flight=new FlightModel{world=world};LoadControls();UpdateFittings();
             space.Show(0);
             speed=clock=azimuth=until=0;
             distance=28;elevation=11;help=false;
@@ -235,7 +258,11 @@ namespace Gex
         }
         void Update()
         {
-            try {ReadControls();}
+            try
+            {
+                Economy(Mathf.Min(Time.deltaTime,.25f));
+                ReadControls();
+            }
             finally {presses.Clear();}
         }
         void ReadControls()
@@ -244,7 +271,10 @@ namespace Gex
             bool Held(Key key)=>k!=null && k[key].isPressed;
             bool Tap(Key key)=>presses.Contains(key);
             float Axis(Key plus,Key minus)=>(Held(plus)?1:0)-(Held(minus)?1:0);
-            if(Tap(Key.F2)){Settings(!settingsOpen);return;}
+            if(Tap(Key.F12)) { Photograph(); return; }
+            if(Tap(Key.F5)) { Store(); return; }
+            if(Tap(Key.F9)) { Restore(); return; }
+            if(Tap(Key.F2) && !deskOpen){Settings(!settingsOpen);return;}
             if(settingsOpen)
             {
                 if(Tap(Key.Escape) || Tap(Key.Enter))Settings(false);
@@ -252,6 +282,18 @@ namespace Gex
                 return;
             }
             if(Tap(Key.M)){Map(!mapOpen);return;}
+            if(Tap(Key.B)) { Desk(!deskOpen); return; }
+            if(deskOpen)
+            {
+                if(Tap(Key.Escape)){Desk(false);return;}
+                if(Tap(Key.E) && InPort){Berth();return;}
+                if(Tap(Key.Space)) rate=rate==0 ? 1 : 0;
+                hud.InputDesk();
+                if(!InPort && flight.mode!=Guidance.Manual && rate>0 && deskOpen)
+                    Fly(Mathf.Min(Time.deltaTime,.125f),0,Vector3.zero);
+                SetView(cockpit);
+                return;
+            }
             if(Tap(Key.Escape))
             {
                 if(mapOpen)Map(false);
@@ -270,13 +312,18 @@ namespace Gex
             if(m!=null && !m.leftButton.isPressed)waitForRelease=false;
             if(m!=null && !Steering && m.leftButton.wasPressedThisFrame && !waitForRelease)
             {
+                if(hud.QuickDesk()){Desk(true);return;}
+                if(hud.QuickAction()){if(nearestField>=0 && nearestStation<0 && !InPort)Mine();else Berth();return;}
                 if(hud.QuickMap()){Map(true);return;}
                 if(hud.QuickSettings()){Settings(true);return;}
                 if(hud.QuickCamera()){waitForRelease=true;azimuth=0;elevation=11;SetView(!cockpit);return;}
             }
             if(Tap(Key.H))help=!help;
-            if(Tap(Key.R)){ResetFlight();return;}
+            if(Tap(Key.R)){Recover();return;}
+            if(Tap(Key.K) || (Tap(Key.E) && (InPort || (nearestStation>=0 && speed<=48)))){Berth();return;}
+            if(Held(Key.J))Mine();
             if(Tap(Key.V)){azimuth=0;elevation=11;SetView(!cockpit);}
+            if(InPort){clock+=Time.deltaTime;SetView(cockpit);return;}
             bool shift=Held(Key.LeftShift)||Held(Key.RightShift);
             if(!Held(Key.Space))suppressFire=false;
             bool toggle=shift && Tap(Key.Space);
@@ -302,7 +349,7 @@ namespace Gex
             if(Tap(Key.T))
             {
                 flight.Cancel();
-                flight.target=new Destination(flight.sector,(Landmark)(((int)flight.target.kind+1)%4));
+                flight.target=hud.NextLocal();
                 Say(flight.target.Title);
             }
             if(Held(Key.Space) && !suppressFire && clock>=nextPulse)

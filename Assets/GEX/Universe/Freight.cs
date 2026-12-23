@@ -78,7 +78,7 @@ namespace Gex.Universe
                         int priority=Priority(b,g,captain);
                         if(gain<=0 && !internalRoute && (v.owner==Player || priority<125)) continue;
                         if(v.owner!=a.owner) amount=(int)Math.Min(amount,Available(v.owner)/ask);
-                        if(v.owner!=b.owner) amount=(int)Math.Min(amount,Available(b.owner)/offer);
+                        if(v.owner!=b.owner) amount=(int)Math.Min(amount,(Available(b.owner)+b.procurement)/offer);
                         if(amount<=0) continue;
                         int distance=Atlas.Distance(a.sector,b.sector);
                         int risk=Risk(v,captain,b.sector);
@@ -96,7 +96,11 @@ namespace Gex.Universe
             v.pickup=src.id; v.goal=dst.id; v.goods=item; v.quantity=qty;
             v.cost=cost; v.pay=revenue;
             src.outgoing[item]+=qty; dst.incoming[item]+=qty;
-            reserved[v.owner]+=cost; reserved[dst.owner]+=revenue;
+            reserved[v.owner]+=cost;
+            // Shift the funded portion of this order from the site's budget to the cargo reservation.
+            int funded=Math.Min(revenue,dst.procurement);
+            dst.procurement-=funded;
+            reserved[dst.owner]+=revenue-funded;
             v.task=Activity.ToPickup;
             captain.plan=Vital(item) && captain.empathy>captain.ambition ? Intention.Aid : Intention.Profit;
             return true;

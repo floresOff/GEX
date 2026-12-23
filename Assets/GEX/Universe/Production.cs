@@ -34,8 +34,17 @@ namespace Gex.Universe
             if(s.kind==Site.Yard) return "Свободный стапель";
             if(s.kind==Site.Port) return "Приём и отгрузка";
             for(int i=0;i<s.Plan.lines.Length;i++)
-                if(s.stock[s.Plan.lines[i].product]<s.target[s.Plan.lines[i].product]) return "Производство";
+                if(s.stock[s.Plan.lines[i].product]+s.Plan.lines[i].batch<=s.target[s.Plan.lines[i].product]) return "Производство";
             return "Склад заполнен";
+        }
+
+        public int WorkRate(Station s)
+        {
+            if(s.paused) return 0;
+            int speed=75+Math.Min(3,s.workers)*6+(s.manager<0 ? 0 : people[s.manager].skill/4);
+            if(s.kind==Site.Solar) speed=speed*(85+(s.sector*23+9)%36)/100;
+            if(storm==s.sector) speed=speed*(s.kind==Site.Solar ? 23 : 67)/100;
+            return speed;
         }
 
         void Industry(Station s)
@@ -56,10 +65,7 @@ namespace Gex.Universe
                 if(s.stock[r.product]+r.batch>s.target[r.product]) continue;
                 int missing=Missing(s,r.inputs);
                 if (missing>=0) { if(shortage<0) shortage=missing; continue; }
-                int speed=75+Math.Min(3,s.workers)*6+(s.manager<0 ? 0 : people[s.manager].skill/4);
-                if(s.kind==Site.Solar) speed=speed*(85+(s.sector*23+9)%36)/100;
-                if(storm==s.sector) speed=speed*(s.kind==Site.Solar ? 23 : 67)/100;
-                s.lines[i]+=speed;
+                s.lines[i]+=WorkRate(s);
                 if(s.lines[i]<100*r.seconds) continue;
                 s.lines[i]-=100*r.seconds;
                 Spend(s,r.inputs,ledger.processed);
@@ -164,19 +170,27 @@ namespace Gex.Universe
             return true;
         }
 
+        public static int BuildReserve(Site kind)
+        {
+            int amount=0;
+            foreach(var part in Plans.For(kind).build) amount+=part.Value*2;
+            return amount;
+        }
+
         public bool Build(int sector,int plot,Site kind,int owner=Player)
         {
             if(!Vacant(sector,plot) || (uint)kind>=Plans.Sites.Length || (uint)owner>Player) return Say("Орбита уже занята");
             int host=Atlas.Rulers[sector];
             if(!Allowed(host,owner,Kit)) return Say("Закрытая территория");
             var plan=Plans.For(kind);
-            int estimate=plan.fee;
-            foreach(var m in plan.build) estimate+=m.Value*2;
+            int estimate=plan.fee+BuildReserve(kind);
             if(Available(owner)<estimate) return Say("Нужен резерв на материалы · "+estimate+" кр.");
             Transfer(owner,host,plan.fee);
             string label=plan.name+" · "+Atlas.States[owner]+" "+(sites.Count+1);
             var s=OpenSite(sector,kind,owner,Atlas.Plot(sector,plot),label);
-            s.plot=plot; s.buildLeft=plan.seconds; s.balance=-plan.fee;
+            s.plot=plot; s.buildLeft=plan.seconds; s.balance=host==owner?0:-plan.fee;
+            s.procurement=estimate-plan.fee;
+            reserved[owner]+=s.procurement;
             SetTargets(s);
             Short(s,Missing(s,s.Plan.build));
             News("Новая стройка · "+label,sector,s.id,-1,2);
@@ -193,6 +207,7 @@ namespace Gex.Universe
             // Debit the construction store before opening a separate empty operating warehouse.
             Spend(s,s.Plan.build,ledger.construction);
             s.buildLeft=0; s.commissioned=tick;
+            reserved[s.owner]-=s.procurement; s.procurement=0;
             PayCaptain(builder,120);
             Finish(builder);
             s.builder=-1;
