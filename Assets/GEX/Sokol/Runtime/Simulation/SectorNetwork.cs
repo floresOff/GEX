@@ -9,16 +9,17 @@ namespace Gex
         public const int Size=Atlas.Count;
         public const float Radius=3200, GateDistance=Atlas.GateDistance, Aperture=98;
         public static readonly string[] Names=Atlas.Names, Ports=Atlas.Ports, Belts=Atlas.Belts;
-        public static readonly Color[] Colors={new Color32(62,213,235,255),new Color32(249,173,85,255),
-            new Color32(160,139,255,255),new Color32(83,228,175,255),new Color32(130,192,255,255),
-            new Color32(199,226,124,255),new Color32(242,146,209,255),new Color32(248,125,74,255)};
+        public static readonly Color[] Factions={new Color32(94,187,255,255),new Color32(69,224,198,255),
+            new Color32(175,144,255,255),new Color32(175,214,99,255),new Color32(255,182,68,255),
+            new Color32(253,120,99,255),new Color32(105,245,191,255)};
+        public static readonly Color[] Colors=System.Array.ConvertAll(Atlas.Rulers,n=>Factions[n]);
         public static Vector3 Vector(this Place p)=>new Vector3(p.x,p.y,p.z);
         public static Place Coordinates(this Vector3 p)=>new Place(p.x,p.y,p.z);
         public static readonly Vector2[] Hex=System.Array.ConvertAll(Atlas.Hex,p=>new Vector2(p.x,p.z));
         public static readonly Vector3[] Port=System.Array.ConvertAll(Atlas.Port,Vector);
         public static readonly Vector3[] Belt=System.Array.ConvertAll(Atlas.Belt,Vector);
         public static int Next(int s)=>Atlas.Links[s][0];
-        public static int Prev(int s)=>Atlas.Links[s][1];
+        public static int Prev(int s)=>Atlas.Links[s].Length>1?Atlas.Links[s][1]:Next(s);
         public static int Step(int s,int destination)=>Atlas.Step(s,destination);
         public static Vector3 Gate(int s,int to)=>Atlas.Gate(s,to).Vector();
         // Quadratic guideway through the sector centre, shared by simulation, rendering and map.
@@ -62,7 +63,10 @@ namespace Gex
         public static Destination For(Station s)=>new(s.sector,s.id<Atlas.Count?Landmark.Port:Landmark.Facility,s.pos.Vector(),s.id,s.name);
         public static Destination For(Deposit d)=>new(d.sector,Landmark.Resource,d.pos.Vector(),d.id,Goods.Name[d.good]);
         public static Destination For(Vessel v)=>new(v.sector,Landmark.Ship,v.pos.Vector(),v.id,v.CallSign);
-        public int Other => kind==Landmark.BranchGate && Atlas.Links[sector].Length>2 ? Atlas.Links[sector][2] :
+        public static Destination GateAt(int sector,int index)=>
+            new(sector,index==0 ? Landmark.ForwardGate : index==1 ? Landmark.ReturnGate : Landmark.BranchGate,
+                default,index<2 ? -1 : Atlas.Links[sector][index]);
+        public int Other => kind==Landmark.BranchGate && id>=0 ? id :
             kind==Landmark.ReturnGate?SectorNetwork.Prev(sector):SectorNetwork.Next(sector);
         public bool IsGate => kind==Landmark.ForwardGate || kind==Landmark.ReturnGate || kind==Landmark.BranchGate;
         public bool IsStation => kind==Landmark.Port || kind==Landmark.Facility;
@@ -74,7 +78,7 @@ namespace Gex
         public string Title => kind switch
         {
             Landmark.Port=>SectorNetwork.Ports[sector], Landmark.Belt=>SectorNetwork.Belts[sector],
-            Landmark.Point=>"Путевая точка", Landmark.Facility or Landmark.Resource or Landmark.Ship=>label, _=>"Врата • "+SectorNetwork.Names[Other]
+            Landmark.Point=>"Путевая точка", Landmark.Facility or Landmark.Resource or Landmark.Ship=>label, _=>((Atlas.OnRing(sector) && kind==Landmark.ForwardGate)?"Кольцо · ":"Врата · ")+SectorNetwork.Names[Other]
         };
         public Vector3 Aim(int current)=>current==sector ? Position : SectorNetwork.Gate(current,SectorNetwork.Step(current,sector));
     }

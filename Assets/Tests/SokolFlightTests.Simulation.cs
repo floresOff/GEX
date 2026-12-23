@@ -1,5 +1,7 @@
 using NUnit.Framework;
 using Gex;
+using Gex.Universe;
+using System.Linq;
 using UnityEngine;
 using static Gex.SectorNetwork;
 
@@ -44,9 +46,12 @@ public class SokolFlightTestsSimulation
     {
         var f=new FlightModel();
         f.Join();
-        for(int i=0;i<4500 && f.transits<4;i++) Tick(f);
-        Assert.AreEqual(4,f.transits);
-        Assert.AreEqual(15,f.visited);
+        int mask=0;
+        foreach(int s in Atlas.Ring)mask|=1<<s;
+        Assert.AreEqual(Atlas.Nations,Atlas.Ring.Select(s=>Atlas.Rulers[s]).Distinct().Count());
+        for(int i=0;i<1000*Atlas.Ring.Length && f.transits<Atlas.Ring.Length;i++) Tick(f);
+        Assert.AreEqual(Atlas.Ring.Length,f.transits);
+        Assert.AreEqual(mask,f.visited);
         Assert.AreEqual(0,f.sector);
         f.Join();
         Tick(f);
@@ -60,7 +65,7 @@ public class SokolFlightTestsSimulation
         {
             var f=new FlightModel {sector=i};
             f.Navigate(new Destination(j,Landmark.Port));
-            for(int t=0;t<6500 && f.mode==Guidance.Pilot;t++)Tick(f);
+            for(int t=0;t<1000*(Atlas.Distance(i,j)+1) && f.mode==Guidance.Pilot;t++)Tick(f,dt:.02f);
             Assert.AreEqual(j,f.sector,$"{i} to {j}");
             Assert.AreEqual(Guidance.Manual,f.mode,$"{i} to {j}");
             Assert.Less((f.position-Port[j]).magnitude,235);
@@ -72,9 +77,33 @@ public class SokolFlightTestsSimulation
     {
         for(int i=0;i<Size;i++)
         {
+            var neighbors=Atlas.Links[i];
+            for(int j=0;j<neighbors.Length;j++)
+            {
+                Assert.AreEqual(neighbors[j],Destination.GateAt(i,j).Other);
+                foreach(int other in neighbors)
+                    if(other!=neighbors[j])Assert.Greater((Gate(i,neighbors[j])-Gate(i,other)).magnitude,400);
+            }
+            if(!Atlas.OnRing(i))continue;
             Assert.AreEqual(Gate(i,Prev(i)),Lane(i,0));
             Assert.AreEqual(Gate(i,Next(i)),Lane(i,1));
             Assert.AreEqual(Vector3.zero,Lane(i,.5f));
+        }
+    }
+
+    [Test]
+    public void ReachOneRingFromEverySectorWithAStarterEngine()
+    {
+        var world=World.Found();
+        for(int i=0;i<Size;i++)
+        {
+            var f=new FlightModel {sector=i,world=world,visited=1<<i};
+            f.Join();
+            for(int t=0;t<7000 && f.mode!=Guidance.Highway;t++)
+                f.Advance(.02f,0,Vector3.zero,Vector2.zero,false,false,1);
+            Assert.AreEqual(Guidance.Highway,f.mode,Atlas.Names[i]);
+            Assert.AreEqual(Atlas.NearestRing(i),f.sector);
+            Assert.IsFalse(f.approachRing);
         }
     }
 

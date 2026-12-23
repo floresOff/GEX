@@ -64,7 +64,7 @@ namespace Gex
                 Text(x+17,y+43,e.text,16,white,Left,b-29);
             });
             float r=Right+20;
-            Head(r,181,"Мир",317,"08 секторов");
+            Head(r,181,"Мир",317,Size+" секторов");
             PairLine(r,231,317,"Жители",sim.people.Count.ToString());
             PairLine(r,262,317,"Корабли",count.ToString());
             PairLine(r,293,317,"Станции",(sim.sites.Count-works)+"   /   строится "+works);
@@ -80,15 +80,15 @@ namespace Gex
 
         void District()
         {
-            Head(40,181,"Секторы",278,"08");
-            for(int i=0;i<Size;i++)
+            Head(40,181,"Секторы",278,Size.ToString());
+            ListArea(2,30,215,299,End-279,46,Size,(i,y)=>
             {
-                int id=i;float y=213+i*54;
-                Row(30,y,299,53,sector==i,()=>OpenSector(id),Colors[i]);
-                Text(45,y+25,Code(i),14,Colors[i]);
-                Text(79,y+25,Names[i],17,white,Left,175);
-                Text(314,y+25,Atlas.States[Atlas.Rulers[i]],14,dim,RightAlign);
-            }
+                Row(30,y,299,46,sector==i,()=>{sector=selected=i;scroll[0]=0;},Colors[i]);
+                Text(45,y+22,Code(i),14,Colors[i]);
+                Text(79,y+22,Names[i],17,white,Left,164);
+                if(Atlas.OnRing(i))Circle(new Vector2(253,y+22),5,cyan,10,1.8f);
+                Text(314,y+22,Atlas.States[Atlas.Rulers[i]],14,dim,RightAlign);
+            });
             Btn(39,End-55,278,"На карте",()=>
             {
                 ship.target=Destination.For(sim.sites[sector]);

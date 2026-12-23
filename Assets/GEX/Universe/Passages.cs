@@ -17,7 +17,7 @@ namespace Gex.Universe
                     if(client==null || p.ambition>client.ambition)client=p;
                 }
                 if(client==null)continue;
-                int city=HomeCity(Atlas.Links[sector][0]);
+                int city=HomeCity(sector==0?1:Atlas.Links[sector][0]);
                 client.preferred=city;
                 client.plan=Intention.Travel;
                 client.openBoarding=tick+180;

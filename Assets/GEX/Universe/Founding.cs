@@ -6,7 +6,6 @@ namespace Gex.Universe
 {
     public sealed partial class World
     {
-        static readonly string[] Harbors = { "Север", "Ткач", "Параллакс", "Перевал", "След", "Свод", "Волна", "Соты" };
         static readonly Site[][] Districts = {
             new[] {Site.Port,Site.City,Site.Solar,Site.Metals,Site.Hulls,Site.Engines,Site.Farm,Site.Rigs,Site.Water},
             new[] {Site.Yard,Site.City,Site.Solar,Site.Controls,Site.Fabricator,Site.Chips,Site.Metals,Site.Weapons,Site.Polymer},
@@ -15,7 +14,25 @@ namespace Gex.Universe
             new[] {Site.City,Site.Port,Site.Solar,Site.Water,Site.Metals,Site.Farm,Site.Polymer,Site.Clinic},
             new[] {Site.Yard,Site.City,Site.Solar,Site.Metals,Site.Chips,Site.Hulls,Site.Fabricator,Site.Shields,Site.Rigs},
             new[] {Site.City,Site.Yard,Site.Solar,Site.Polymer,Site.Farm,Site.Water,Site.Controls,Site.Weapons,Site.Engines},
-            new[] {Site.Port,Site.City,Site.Solar,Site.Chips,Site.Polymer,Site.Hulls,Site.Metals,Site.Clinic,Site.Fabricator}
+            new[] {Site.Port,Site.City,Site.Solar,Site.Chips,Site.Polymer,Site.Hulls,Site.Metals,Site.Clinic,Site.Fabricator},
+            new[] {Site.City,Site.Port,Site.Solar,Site.Water,Site.Metals,Site.Chips,Site.Controls,Site.Farm,Site.Clinic},
+            new[] {Site.Port,Site.City,Site.Solar,Site.Farm,Site.Polymer,Site.Water},
+            new[] {Site.Yard,Site.City,Site.Solar,Site.Water,Site.Rigs,Site.Shields,Site.Engines,Site.Metals},
+            new[] {Site.Port,Site.City,Site.Solar,Site.Farm,Site.Chips,Site.Controls},
+            new[] {Site.Yard,Site.City,Site.Solar,Site.Polymer,Site.Weapons,Site.Water,Site.Hulls},
+            new[] {Site.Port,Site.City,Site.Solar,Site.Farm,Site.Metals,Site.Clinic},
+            new[] {Site.City,Site.Solar,Site.Water,Site.Chips},
+            new[] {Site.City,Site.Port,Site.Solar,Site.Water,Site.Farm,Site.Metals,Site.Clinic,Site.Engines,Site.Weapons},
+            new[] {Site.Yard,Site.City,Site.Solar,Site.Controls,Site.Rigs,Site.Hulls,Site.Fabricator},
+            new[] {Site.Port,Site.City,Site.Solar,Site.Polymer,Site.Water},
+            new[] {Site.Port,Site.City,Site.Solar,Site.Shields,Site.Metals,Site.Farm},
+            new[] {Site.City,Site.Solar,Site.Chips,Site.Polymer},
+            new[] {Site.Port,Site.City,Site.Solar,Site.Water,Site.Metals,Site.Controls},
+            new[] {Site.Yard,Site.City,Site.Solar,Site.Hulls,Site.Shields,Site.Rigs,Site.Weapons},
+            new[] {Site.City,Site.Solar,Site.Water,Site.Farm,Site.Clinic},
+            new[] {Site.Port,Site.City,Site.Solar,Site.Polymer,Site.Chips,Site.Fabricator},
+            new[] {Site.City,Site.Solar,Site.Water},
+            new[] {Site.Port,Site.City,Site.Solar,Site.Metals}
         };
         static readonly string[][] Given = {
             new[] {"Саша","Илья","Ада","Инга","Глеб","Ян","Лев","Рина","Кай","Амира","Эрик","Ника","Дан","Мира","Сен","Тай","Зоя","Райан","Лея","Лука","Вера","Макс","Ким","Анна","Чен","Майя","Нил","Эмма","Марек","Дана","Алекс","Юна"},
@@ -45,7 +62,7 @@ namespace Gex.Universe
             w.bank[Player]=85000;
             for (int s=0; s<Atlas.Count; s++)
             {
-                w.danger[s]=s<4 ? 12+s*5 : 32+w.Roll(23);
+                w.danger[s]=IsCapital(s) ? 9+w.Roll(10) : Atlas.OnRing(s) ? 15+w.Roll(17) : 32+w.Roll(23);
                 w.OpenSite(s,Districts[s][0],Atlas.Rulers[s],Atlas.Port[s],Atlas.Ports[s]);
             }
             for (int s=0; s<Atlas.Count; s++)
@@ -54,12 +71,18 @@ namespace Gex.Universe
                 for (int i=1; i<kinds.Length; i++)
                 {
                     int faction=Atlas.Rulers[s];
-                    if (i==kinds.Length-1 && s!=5) faction=Atlas.Rulers[Atlas.Links[s][0]];
-                    string title=Plans.For(kinds[i]).name+" «"+Harbors[s]+"»";
+                    if (i==kinds.Length-1 && s!=5 && kinds[i]!=Site.City) faction=Atlas.Rulers[Atlas.Links[s][0]];
+                    string title=(kinds[i]==Site.City?"Город":Plans.For(kinds[i]).name)+" «"+Atlas.Harbors[s]+"»";
                     w.OpenSite(s,kinds[i],faction,Atlas.Orbit(s,i-1),title);
                 }
-                w.Seam(s,s==3 || s==6 ? Ice : s==2 || s==7 ? Crystal : Ore,Atlas.Belt[s]);
-                w.Seam(s,s==3 || s==6 || s==0 || s==5 ? Crystal : Ice,
+                int ore=s switch
+                {
+                    3 or 6 or 8 or 10 or 14 or 17 or 20 or 22 or 24=>Ice,
+                    2 or 7 or 11 or 13 or 16 or 19 or 23=>Crystal, _=>Ore
+                };
+                w.Seam(s,ore,Atlas.Belt[s]);
+                w.Seam(s,ore==Ice ? (s%2==0 && s>6 ? Ore : Crystal) :
+                    ore==Crystal || s%4==0 && s!=0 ? Ice : Crystal,
                     new Place(Atlas.Belt[s].z*.9f,820,-Atlas.Belt[s].x*.9f));
                 w.Seam(s,Gas,new Place(-Atlas.Belt[s].x*.69f,-950,-Atlas.Belt[s].z*.85f));
             }
@@ -96,10 +119,14 @@ namespace Gex.Universe
                     int c=w.Candidate(s,Profession.Captain);
                     w.AddShip(s,hull,Atlas.Rulers[s],c);
                 }
-                for (int i=0;i<9;i++) Start(i<5 ? Hull.Courier : i<8 ? Hull.Freighter : Hull.Heavy);
-                for (int i=0;i<3;i++) Start(Hull.Rock);
-                Start(Hull.Gas); Start(Hull.Liner); Start(Hull.Builder); Start(Hull.Fighter);
-                Start(s%3==0 ? Hull.Corvette : s%3==1 ? Hull.Destroyer : Hull.Carrier);
+                int freighters=Districts[s].Length;
+                for (int i=0;i<freighters;i++)
+                    Start(i==freighters-1 ? Hull.Heavy : i%2==0 ? Hull.Courier : Hull.Freighter);
+                for (int i=0;i<(freighters>=7?3:2);i++) Start(Hull.Rock);
+                Start(Hull.Gas); Start(Hull.Liner);
+                if(freighters>=6) Start(Hull.Builder);
+                Start(Hull.Fighter);
+                if(freighters>=7) Start(s%3==0 ? Hull.Corvette : s%3==1 ? Hull.Destroyer : Hull.Carrier);
             }
             w.OpenJourneys();
             w.CountHomes();
@@ -111,16 +138,19 @@ namespace Gex.Universe
             return w;
         }
 
+        public static bool IsCapital(int sector)=>Atlas.Capitals[Atlas.Rulers[sector]]==sector;
+
         void MakeFamilies()
         {
             var used=new HashSet<string>();
             for (int s=0;s<Atlas.Count;s++)
             {
                 int home=HomeCity(s);
-                for (int f=0;f<16;f++)
+                int groups=IsCapital(s)?20:Districts[s].Length>=7?16:12;
+                for (int f=0;f<groups;f++)
                 {
-                    int faction=f<12 ? Atlas.Rulers[s] : Roll(Atlas.Nations);
-                    int race=faction==5 ? Roll(4) : Math.Max(0,faction-1);
+                    int faction=f<groups*3/4 ? Atlas.Rulers[s] : Roll(Atlas.Nations);
+                    int race=faction==5 ? (f<4?f:Roll(4)) : Math.Max(0,faction-1);
                     string surname=Family[race][Roll(Family[race].Length)];
                     int first=people.Count;
                     for (int n=0;n<4;n++)

@@ -28,7 +28,7 @@ namespace Gex
         public Quaternion attitude=Quaternion.identity;
         public Destination target=new Destination(0,Landmark.Port);
         public Guidance mode;
-        public bool assist=true;
+        public bool assist=true, approachRing;
         public float throttle, boost=1, lane=.5f;
         public Vector3 Forward => attitude*Vector3.forward;
         public bool AtBoundary=>position.magnitude>Radius*.91f;
@@ -37,12 +37,19 @@ namespace Gex
         {
             if(mode==Guidance.Highway)velocity=Vector3.ClampMagnitude(velocity,325);
             mode=Guidance.Manual;
+            approachRing=false;
             throttle=stop?0:Mathf.Clamp(Vector3.Dot(velocity,Forward),-48,205);
         }
         public void Join()
         {
             helm.Center();
-            if(mode==Guidance.Highway || mode==Guidance.Joining){Cancel();return;}
+            if(mode==Guidance.Highway || mode==Guidance.Joining || approachRing){Cancel();return;}
+            if(!Universe.Atlas.OnRing(sector))
+            {
+                Navigate(new Destination(Universe.Atlas.NearestRing(sector),Landmark.Point));
+                approachRing=true;
+                return;
+            }
             lane=Nearest(sector,position);
             mode=Guidance.Joining;
         }
@@ -50,6 +57,7 @@ namespace Gex
         {
             if(mode==Guidance.Highway)Cancel();
             helm.Center();
+            approachRing=false;
             target=to;
             if(target.kind==Landmark.Point && (to.Position-Port[to.sector]).sqrMagnitude<180*180)
                 target=new Destination(to.sector,Landmark.Port);
@@ -76,7 +84,13 @@ namespace Gex
             velocity=-gate.normalized*Mathf.Clamp(velocity.magnitude,75,330);
             attitude=Quaternion.LookRotation(-gate.normalized);
             angular=Vector3.zero;
-            if(target.sector==from && target.IsGate && target.Other==to)
+            if(approachRing && Universe.Atlas.OnRing(to))
+            {
+                approachRing=false;
+                target=new Destination(to,Landmark.Port);
+                Join();
+            }
+            else if(target.sector==from && target.IsGate && target.Other==to)
             {
                 target=new Destination(to,Landmark.Port);
                 Cancel();
@@ -88,10 +102,6 @@ namespace Gex
             if(lane>=1)
             {
                 lane-=1;
-                if(Prev(Next(sector))!=sector)
-                {
-                    Enter(Next(sector)); Cancel(); return;
-                }
                 sector=Next(sector);
                 visited|=1<<sector; transits++;
             }

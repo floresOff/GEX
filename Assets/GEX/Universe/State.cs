@@ -116,7 +116,7 @@ namespace Gex.Universe
     [Serializable]
     public sealed partial class World
     {
-        public const int Format=1, Day=600, Samples=36;
+        public const int Format=2, Day=600, Samples=36;
         public int version=Format, tick, random, seed, sampleCount, sampleIndex, storm=-1, surge=-1;
         public List<Station> sites=new List<Station>();
         public List<Vessel> ships=new List<Vessel>();

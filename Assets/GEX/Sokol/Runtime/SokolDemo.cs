@@ -144,7 +144,7 @@ namespace Gex
                 space.Show(flight.sector);
                 Say("ПЕРЕХОД   /   "+Names[flight.sector].ToUpperInvariant(),true);
             }
-            else if(old!=flight.mode && flight.mode==Guidance.Highway)Say("Захват магистрали");
+            else if(old!=flight.mode && flight.mode==Guidance.Highway)Say("Великое кольцо · выход по F");
             else if(old==Guidance.Pilot && flight.mode==Guidance.Manual && speed<.1f && engines>0)
             {
                 if(autoDock>=0 && world!=null && (world.sites[autoDock].pos.Vector()-flight.position).magnitude<=330)
@@ -371,7 +371,12 @@ namespace Gex
             if(Tap(Key.F))
             {
                 SetMouse(false);
-                if(Count(engine)>0)flight.Join();else Say("Нет двигателей");
+                if(Count(engine)>0)
+                {
+                    autoDock=-1; flight.Join();
+                    if(flight.approachRing)Say("К Великому кольцу · "+Names[flight.target.sector]);
+                }
+                else Say("Нет двигателей");
             }
             if(Tap(Key.Z))ToggleAssist();
             if(Tap(Key.T))

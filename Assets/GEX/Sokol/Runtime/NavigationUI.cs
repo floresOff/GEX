@@ -20,10 +20,11 @@ namespace Gex
         const float Side=320;
         Vector2 pan,mouse,down,startPan;
         bool drag;
-        float unit=>Mathf.Min((w-Side-74)/8,(h-150)/5.2f)*zoom;
+        static readonly Vector2 chartCenter=new(-.75f,.8660254f);
+        float unit=>Mathf.Min((w-Side-60)/15.5f,(h-170)/8.67f)*zoom;
         Vector2 origin=>new Vector2((w+Side)/2,h/2+6);
-        Vector2 Project(Vector2 p)=>origin+pan+new Vector2(p.x,-p.y)*unit;
-        Vector2 Inverse(Vector2 p)=>Vector2.Scale((p-origin-pan)/unit,new Vector2(1,-1));
+        Vector2 Project(Vector2 p)=>origin+pan+Vector2.Scale(p-chartCenter,new Vector2(1,-1))*unit;
+        Vector2 Inverse(Vector2 p)=>chartCenter+Vector2.Scale((p-origin-pan)/unit,new Vector2(1,-1));
         Vector2 World(int s,Vector3 p)=>Project(Hex[s]+new Vector2(p.x,p.z)*(.83f/Radius));
         Vector2 Vertex(int i)=>new Vector2(Mathf.Cos(i*Mathf.PI/3),Mathf.Sin(i*Mathf.PI/3));
         static Color Fade(Color c,float a){c.a=a;return c;}
@@ -41,7 +42,7 @@ namespace Gex
             tile.SetPixels32(pixels);tile.Apply();
         }
         public void Dispose(){EndLookup(); glass?.Dispose(); Object.Destroy(tile);}
-        public void Home(){pan=Vector2.zero;zoom=1;drag=false;}
+        public void Home(){pan=Vector2.zero;zoom=1;drag=false;FocusList(ship.target.sector);}
         void Dimensions()
         {
             scale=Mathf.Min(Screen.width/1440f,Screen.height/810f);
@@ -125,13 +126,13 @@ namespace Gex
             Line(p-f+left,p-f*.52f,c);Line(p-f-left,p-f*.52f,c);
         }
         static string Distance(float d)=>d>=1000?$"{d*.001f:0.00} км":$"{d:0} м";
-        static string Code(int i)=>"0"+(i+1);
+        static string Code(int i)=>(i+1).ToString("00");
         string Mode()=>ship.mode switch {
-            Guidance.Highway=>"МАГИСТРАЛЬ",Guidance.Joining=>"ВХОЖДЕНИЕ",Guidance.Pilot=>"АВТОПИЛОТ",
+            Guidance.Highway=>"ВЕЛИКОЕ КОЛЬЦО",Guidance.Joining=>"ВХОЖДЕНИЕ",Guidance.Pilot=>"АВТОПИЛОТ",
             _=>ship.assist?"СТАБИЛИЗАЦИЯ":"ДРЕЙФ"};
         void Pick(Destination choice,bool go)
         {
-            game.autoDock=-1; ship.target=choice;
+            game.autoDock=-1; if(choice.sector!=ship.target.sector){offset=0;FocusList(choice.sector);} ship.target=choice;
             if(ship.mode==Guidance.Pilot)ship.Cancel();
             if(go)game.SetCourse(choice);
         }
@@ -267,11 +268,15 @@ namespace Gex
             Dimensions();
             var m=Mouse.current;if(m==null)return;
             if(mouse.x<Side && m.scroll.ReadValue().y!=0)
-                offset=Mathf.Clamp(offset-(int)Mathf.Sign(m.scroll.ReadValue().y)*2,0,Mathf.Max(0,Local(ship.target.sector).Count-Rows));
+            {
+                int jump=-(int)Mathf.Sign(m.scroll.ReadValue().y)*2;
+                if(mouse.y<366)ScrollSectors(jump);
+                else offset=Mathf.Clamp(offset+jump,0,Mathf.Max(0,Local(ship.target.sector).Count-Rows));
+            }
             if(mouse.x>Side && m.scroll.ReadValue().y!=0)
             {
                 float was=zoom;
-                zoom=Mathf.Clamp(zoom*Mathf.Pow(1.23f,Mathf.Sign(m.scroll.ReadValue().y)),.65f,10);
+                zoom=Mathf.Clamp(zoom*Mathf.Pow(1.23f,Mathf.Sign(m.scroll.ReadValue().y)),.8f,19);
                 pan=mouse-origin-(mouse-origin-pan)*(zoom/was);
             }
             if(m.leftButton.wasPressedThisFrame){down=mouse;startPan=pan;drag=true;}
@@ -352,7 +357,7 @@ namespace Gex
                     Arrow(spot,dv,10,amber);
                 }
                 else Circle(spot,12,amber,4);
-                var wp=ship.mode==Guidance.Highway?"Выход • "+Names[Next(ship.sector)]:ship.mode==Guidance.Joining?"Магистраль":
+                var wp=ship.mode==Guidance.Highway?"Выход • "+Names[Next(ship.sector)]:ship.mode==Guidance.Joining?"Великое кольцо":
                     ship.sector==ship.target.sector?ship.target.Title:"Врата • "+Names[Step(ship.sector,ship.target.sector)];
                 var label=wp+"    "+Distance(rel.magnitude);
                 float bar=Mathf.Clamp(Measure(label,16)+34,170,490);
@@ -399,7 +404,7 @@ namespace Gex
                     "Q / E     Крен       Стрелки     Поворот       Z     Стабилизация",
                     "ЛКМ     Держать курсор       Shift + Пробел     Следование",
                     "М     Карта       T     Следующая цель       G     Автопилот",
-                    "F     Вход и выход с магистрали       Врата     Пролети сквозь",
+                    "F     На Кольцо и выход с него       Врата     Пролети сквозь",
                     "Пробел     Огонь       V     Камера       СКМ     Обзор       F2     Настройки",
                     "1 / 2 / 3    Модули     R    Центр сектора      F5 / F9    Запись / загрузка",
                     "B   Мир    E   Док    K   К доку    J   Добыча    F12   Снимок",

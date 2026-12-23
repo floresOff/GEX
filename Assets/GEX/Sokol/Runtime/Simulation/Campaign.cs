@@ -31,7 +31,10 @@ namespace Gex
                 (flight.position-world.sites[world.dock].pos.Vector()).magnitude>340))
                 throw new InvalidDataException("Неверная стоянка корабля");
             var target=flight.target;
-            if((target.kind==Landmark.Facility && ((uint)target.id>=world.sites.Count || world.sites[target.id].sector!=target.sector)) ||
+            if((target.IsGate && Array.IndexOf(Atlas.Links[target.sector],target.Other)<0) ||
+                ((flight.mode==Guidance.Highway || flight.mode==Guidance.Joining) && !Atlas.OnRing(flight.sector)) ||
+                (flight.approachRing && (flight.mode!=Guidance.Pilot || !Atlas.OnRing(target.sector))) ||
+                (target.kind==Landmark.Facility && ((uint)target.id>=world.sites.Count || world.sites[target.id].sector!=target.sector)) ||
                 (target.kind==Landmark.Resource && ((uint)target.id>=world.fields.Count || world.fields[target.id].sector!=target.sector)) ||
                 (target.kind==Landmark.Ship && (uint)target.id>=world.ships.Count) ||
                 pendingBerth<0 || pendingBerth>world.sites.Count ||

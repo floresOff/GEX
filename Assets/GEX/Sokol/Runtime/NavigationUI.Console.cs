@@ -69,6 +69,7 @@ namespace Gex
         void Go(Page next)
         {
             Array.Clear(scroll,0,scroll.Length);
+            scroll[3]=Math.Max(0,sector/6*6);
             confirmNew=0;budgetNation=-1;
             ResetLookup();
             if(next!=Page.Citizens)crewShip=crewSite=-1;
@@ -100,7 +101,7 @@ namespace Gex
         }
         public void OpenSector(int index)
         {
-            Go(Page.Sector);sector=index; selected=index;
+            Go(Page.Sector);sector=index; selected=index;scroll[2]=Math.Max(0,index-2);
         }
         void Navigate(Station site) => game.SetCourse(Destination.For(site),true);
         void Profile(int id)
@@ -200,12 +201,21 @@ namespace Gex
 
         void Sectors(float x,float y,float width,Action<int> choose,int? active=null)
         {
-            for(int i=0;i<Size;i++)
+            const int batch=6;
+            int last=(Size-1)/batch*batch;
+            void MovePage(int pages)=>scroll[3]=Mathf.Clamp(scroll[3]+batch*pages,0,last);
+            scroll[3]=Mathf.Clamp(scroll[3],0,last);
+            int start=scroll[3], end=Mathf.Min(start+batch,Size);
+            wheels.Add((new Rect(x,y,width,148),delta=>MovePage(Math.Sign(delta))));
+            for(int i=start;i<end;i++)
             {
                 int index=i;
-                float col=(i%2)*(width*.5f+2), top=y+(i/2)*37;
+                float col=(i%2)*(width*.5f+2), top=y+((i-start)/2)*37;
                 Btn(x+col,top,width*.5f-3,Names[i],()=>choose(index),i==(active??sector),33,Colors[i],15);
             }
+            Btn(x,y+111,54,"‹",start==0?null:()=>MovePage(-1),false,33,cyan,21);
+            Text(x+width/2,y+127,$"{start+1}–{end}    /    {Size}",15,dim,Center);
+            Btn(x+width-54,y+111,54,"›",end==Size?null:()=>MovePage(1),false,33,cyan,21);
         }
         void Emblem(float x,float y,Color color)
         {

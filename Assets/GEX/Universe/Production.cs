@@ -131,7 +131,7 @@ namespace Gex.Universe
             if(!s.Ordered)
             {
                 if(s.owner==Player || tick<s.orderTime || (tick+s.id)%30!=2) return;
-                if(ships.Count-ledger.retirements>=198 || Candidate(s.sector,Profession.Captain)<0) return;
+                if(ships.Count-ledger.retirements>=sites.Count*2+Atlas.Count*2 || Candidate(s.sector,Profession.Captain)<0) return;
                 int problem=0;
                 foreach(var field in fields)
                     if(field.sector==s.sector && field.reserve>1000) problem++;

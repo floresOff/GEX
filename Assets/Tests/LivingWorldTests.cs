@@ -46,7 +46,8 @@ public class LivingWorldTests
         {
             var f=new FlightModel { sector=(site.sector+4)%Atlas.Count, world=world };
             f.Navigate(Destination.For(site));
-            for(int i=0;i<4000 && f.mode==Guidance.Pilot;i++)f.Advance(.02f,0,Vector3.zero,Vector2.zero,false,false,2);
+            int allowed=1000*(Atlas.Distance(f.sector,site.sector)+1);
+            for(int i=0;i<allowed && f.mode==Guidance.Pilot;i++)f.Advance(.02f,0,Vector3.zero,Vector2.zero,false,false,2);
             Assert.AreEqual(site.sector,f.sector,site.name);
             Assert.AreEqual(Guidance.Manual,f.mode,site.name);
             Assert.Less((f.position-site.pos.Vector()).magnitude,330f,site.name);

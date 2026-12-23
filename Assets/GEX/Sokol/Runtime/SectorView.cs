@@ -134,7 +134,7 @@ namespace Gex
                     Part(route,gate+q*Vector3.up*152,new Vector3(5,5,61),q);
                 }
             }
-            for(int j=1;j<80;j++)
+            for(int j=1;Atlas.OnRing(s) && j<80;j++)
             {
                 float t=j/80f;
                 var pos=Lane(s,t);
@@ -153,7 +153,7 @@ namespace Gex
             {
                 var p=Belt[s]+new Vector3(Range(-720,720),Range(-245,245),Range(-670,670));
                 float a=Range(7,51);
-                if((Lane(s,Nearest(s,p))-p).magnitude<160)continue;
+                if(Atlas.OnRing(s) && (Lane(s,Nearest(s,p))-p).magnitude<160)continue;
                 for(int j=0;j<3;j++)
                     Part(rock,p+Vector3.up*j*a*.2f,new Vector3(a*1.4f,a*.82f,a),Quaternion.Euler(Range(0,180),Range(0,180),Range(0,180)));
             }

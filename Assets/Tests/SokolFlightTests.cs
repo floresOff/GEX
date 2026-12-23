@@ -93,8 +93,11 @@ public class SokolFlightTests
         Call("ResetFlight");
         sim=(Gex.FlightModel)type.GetField("flight").GetValue(controller);
         sim.Join();
-        for(int i=0;i<35 && sim.transits<4;i++)Call("Fly",1f,0f,Vector3.zero);
-        Assert.AreEqual(15,sim.visited);
+        int mask=0;
+        foreach(int s in Gex.Universe.Atlas.Ring)mask|=1<<s;
+        int stops=Gex.Universe.Atlas.Ring.Length;
+        for(int i=0;i<stops*10 && sim.transits<stops;i++)Call("Fly",1f,0f,Vector3.zero);
+        Assert.AreEqual(mask,sim.visited);
         Assert.AreEqual(0,sim.sector);
         yield return null;
         LogAssert.NoUnexpectedReceived();

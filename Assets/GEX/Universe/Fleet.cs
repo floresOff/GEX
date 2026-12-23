@@ -156,8 +156,9 @@ namespace Gex.Universe
         bool Retire(Vessel v,Person p)
         {
             if(v.owner==Player || v.dock<0 || tick<v.retireAt) return false;
-            int minimum=v.Plan.duty switch { Duty.Trade=>42, Duty.Ore=>16, Duty.Gas=>7,
-                Duty.Build=>5, Duty.Transport=>6, _=>10 };
+            int minimum=v.Plan.duty switch { Duty.Trade=>sites.Count-Atlas.Count*2,
+                Duty.Ore=>Atlas.Count*2, Duty.Gas=>Atlas.Count, Duty.Build=>Atlas.Count/2,
+                Duty.Transport=>Atlas.Count, _=>Atlas.Count+Atlas.Nations };
             int fleet=0;
             foreach(var other in ships)
                 if(other.Active && other.owner!=Player && other.Plan.duty==v.Plan.duty) fleet++;

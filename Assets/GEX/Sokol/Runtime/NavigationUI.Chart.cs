@@ -8,7 +8,31 @@ namespace Gex
     public sealed partial class NavigationUI
     {
         readonly List<Destination>[] routes=new List<Destination>[Size];
-        int offset, localVersion=-1;
+        int offset,sectorOffset,localVersion=-1,layer;
+        const int VisibleSectors=8;
+        int SeenSector=-1;
+        public void FocusList(int s)
+        {
+            SeenSector=s;
+            if(s<sectorOffset || s>=sectorOffset+VisibleSectors)
+                sectorOffset=Mathf.Clamp(s-VisibleSectors/2,0,Size-VisibleSectors);
+        }
+        void ScrollSectors(int amount)=>sectorOffset=Mathf.Clamp(sectorOffset+amount,0,Size-VisibleSectors);
+        bool OverviewChart=>zoom<1.85f;
+        void CenterOn(int index,float level)
+        {
+            pan=Vector2.zero; zoom=level;
+            pan=origin-Project(Hex[index]);
+        }
+        int UnderCursor()
+        {
+            for(int i=0;i<Size;i++)
+            {
+                var off=Inverse(mouse)-Hex[i];
+                if(Mathf.Abs(off.y)<=.866026f && Mathf.Abs(off.x)+Mathf.Abs(off.y)*.57735f<=1)return i;
+            }
+            return -1;
+        }
         int Rows=>Mathf.Max(4,(int)((h-622)/32));
         const int ObjectTop=412;
 
@@ -22,9 +46,7 @@ namespace Gex
                     items.Clear();
                     items.Add(Destination.For(game.world.sites[s]));
                     foreach(var d in game.world.fields)if(d.sector==s)items.Add(Destination.For(d));
-                    items.Add(new Destination(s,Landmark.ForwardGate));
-                    items.Add(new Destination(s,Landmark.ReturnGate));
-                    if(Atlas.Links[s].Length>2)items.Add(new Destination(s,Landmark.BranchGate));
+                    for(int i=0;i<Atlas.Links[s].Length;i++)items.Add(Destination.GateAt(s,i));
                     foreach(var site in game.world.sites)
                         if(site.sector==s && site.id>=Size) items.Add(Destination.For(site));
                 }
@@ -88,19 +110,20 @@ namespace Gex
 
         bool NearestMarker(out Destination target)
         {
-            float radius=zoom<1.6f?11:16;
+            if(OverviewChart){target=default;return false;}
+            float radius=zoom<3?10:15;
             bool found=false; target=default;
             for(int s=0;s<Size;s++)
             {
                 foreach(var d in Local(s))
                 {
-                    if(zoom<1.6f && d.kind==Landmark.Facility)continue;
+                    if(zoom<2.1f && d.kind==Landmark.Facility && !Same(d,ship.target))continue;
                     float dist=(mouse-World(s,d.Position)).magnitude;
                     if(dist>=radius)continue;
                     found=true; target=d; radius=dist;
                 }
             }
-            if(zoom>=2.4f)
+            if(zoom>=3.3f)
                 foreach(var v in game.world.ships)
                 {
                     if(!v.Active || v.id==game.world.personalShip)continue;
@@ -115,14 +138,27 @@ namespace Gex
         {
             if(mouse.y<70 && mouse.x>w-226){game.Map(false);return;}
             if(mouse.y<72 || mouse.y>h-50)return;
+            if(mouse.y>=81 && mouse.y<118 && mouse.x>=Side+16 && mouse.x<Side+334)
+            {
+                layer=Mathf.Clamp((int)((mouse.x-Side-16)/106),0,2);
+                return;
+            }
+            if(mouse.x>=w-167 && mouse.x<=w-14 && mouse.y>=81 && mouse.y<118)
+            {
+                if(mouse.x<w-119)CenterOn(ship.target.sector,Mathf.Max(1,zoom/1.6f));
+                else if(mouse.x<w-62)Home();
+                else CenterOn(ship.target.sector,Mathf.Min(19,zoom*1.6f));
+                return;
+            }
             if(mouse.x<Side)
             {
-                if(mouse.y>=113 && mouse.y<361)
+                if(mouse.y>=75 && mouse.y<111)ScrollSectors(mouse.x<Side-56?-VisibleSectors:VisibleSectors);
+                else if(mouse.y>=113 && mouse.y<361)
                 {
-                    int s=(int)((mouse.y-113)/31);
+                    int s=sectorOffset+(int)((mouse.y-113)/31);
                     Pick(Destination.For(game.world.sites[s]),go);
                     offset=0;
-                    if(zoom>1.3f){pan=Vector2.zero;pan=origin-Project(Hex[s]);}
+                    if(zoom>1.18f)CenterOn(s,zoom);
                 }
                 else if(mouse.y>=ObjectTop && mouse.y<ObjectTop+Rows*32)
                 {
@@ -152,7 +188,7 @@ namespace Gex
             {
                 var off=Inverse(mouse)-Hex[s];
                 if(Mathf.Abs(off.y)>.866f || Mathf.Abs(off.x)+Mathf.Abs(off.y)*.57735f>1)continue;
-                if(zoom<1.38f && !go)Pick(Destination.For(game.world.sites[s]),false);
+                if(OverviewChart)Pick(Destination.For(game.world.sites[s]),go);
                 else Pick(new Destination(s,Landmark.Point,Vector3.ClampMagnitude(new Vector3(off.x,0,off.y)*Radius/.83f,Radius*.93f)),go);
                 return;
             }
@@ -160,63 +196,16 @@ namespace Gex
 
         void Map()
         {
-            var sim=game.world;
-            Box(0,0,w,h,new Color32(5,12,24,251));
-            float step=unit/3;
-            while(step>99)step*=.5f;
-            for(float x=(origin.x+pan.x)%step;x<w;x+=step)Box(x,0,1,h,Fade(dim,.078f));
-            for(float y=(origin.y+pan.y)%step;y<h;y+=step)Box(0,y,w,1,Fade(dim,.078f));
-            for(int s=0;s<Size;s++)
-            {
-                var center=Project(Hex[s]);var tint=Colors[s];
-                GUI.color=Fade(tint,s==ship.sector?.26f:.13f);
-                GUI.DrawTexture(new Rect(center.x-unit,center.y-unit,unit*2,unit*2),tile);
-                for(int i=0;i<6;i++)Line(center+Vertex(i)*unit,center+Vertex(i+1)*unit,Fade(tint,.6f),2);
-                for(int i=0;i<24;i++)
-                {
-                    var p=World(s,Lane(s,i/24f));var b=World(s,Lane(s,(i+1)/24f));
-                    Line(p,b,Fade(cyan,.7f),2f);
-                }
-                foreach(int next in Atlas.Links[s])
-                    if(next>s) Line(World(s,Gate(s,next)),World(next,Gate(next,s)),cyan,2.4f);
-                var title=center+Vector2.down*unit*.65f;
-                Text(title.x,title.y,Names[s].ToUpperInvariant(),zoom>1.1f?20:16,white,TextAnchor.MiddleCenter,unit*1.65f);
-                if(zoom>=1.4f)Text(title.x,title.y-21,Atlas.States[Atlas.Rulers[s]],13,tint,TextAnchor.MiddleCenter);
-            }
+            if(SeenSector!=ship.target.sector)FocusList(ship.target.sector);
+            int hover=mouse.x>Side && mouse.y>70 && mouse.y<h-50 ? UnderCursor() : -1;
+            ChartSurface(hover);
             DrawRoute();
-            foreach(var v in sim.ships)
-            {
-                if(!v.Active || v.id==sim.personalShip || (zoom<1.55f && v.owner!=Atlas.Player))continue;
-                var p=World(v.sector,Vector3.Lerp(v.last.Vector(),v.pos.Vector(),game.fraction));
-                var color=v.owner==Atlas.Player?mint:Fade(Colors[v.sector],.82f);
-                if(zoom<2.8f)Box(p.x-1.6f,p.y-1.6f,3.2f,3.2f,color);
-                else Arrow(p,new Vector2(v.facing.x,-v.facing.z),4,color);
-            }
-            for(int s=0;s<Size;s++)
-                foreach(var d in Local(s))
-                {
-                    var p=World(s,d.Position);
-                    if(p.x<Side-12 || p.x>w+15 || p.y<55 || p.y>h-40)continue;
-                    bool selected=Same(d,ship.target);
-                    if(d.kind==Landmark.Facility && zoom<1.6f && !selected) continue;
-                    if(d.IsGate)Circle(p,zoom>1.25f?5:3.3f,cyan,8);
-                    else if(d.IsStation)
-                    {
-                        var site=sim.sites[d.id];
-                        var col=selected?amber:site.owner==Atlas.Player?mint:site.Building?amber:white;
-                        Circle(p,d.kind==Landmark.Port?6:5,col,6,1.6f);
-                        Box(p.x-1.6f,p.y-1.6f,3.2f,3.2f,col);
-                    }
-                    else Circle(p,zoom>1.6f?4:2.6f,Fade(dim,.88f),4,1.4f);
-                    if(zoom>4.8f && d.IsStation) Text(p.x+12,p.y,d.Title,14,white,TextAnchor.MiddleLeft,235);
-                }
+            if(OverviewChart)NamesAndStates();
+            else DetailLayer();
             var me=World(ship.sector,ship.position);
-            Circle(me,13,Fade(cyan,.73f)); Arrow(me,new Vector2(ship.Forward.x,-ship.Forward.z),8,cyan);
-            if(mouse.x>Side && NearestMarker(out var item))
-            {
-                float x=Mathf.Clamp(mouse.x+14,Side+7,w-292),y=Mathf.Clamp(mouse.y-41,74,h-86);
-                Box(x,y,282,32,ink); Text(x+9,y+16,item.Title,16,amber,TextAnchor.MiddleLeft,268);
-            }
+            Circle(me,OverviewChart?10:13,Fade(cyan,.9f));
+            Arrow(me,new Vector2(ship.Forward.x,-ship.Forward.z),OverviewChart?6:8,white);
+            ChartNavigation(hover);
             ChartSidebar();
         }
 
@@ -227,13 +216,15 @@ namespace Gex
             Text(24,35,"GEX    /    ПЕРЕСЕЧЕНИЕ",22,white);
             Text(Side+26,35,"НАВИГАЦИЯ     /     "+Names[ship.sector].ToUpperInvariant(),17,cyan);
             Text(w-25,35,$"×{zoom:0.0}       ПАУЗА       M  /  ESC    ЗАКРЫТЬ",16,dim,TextAnchor.MiddleRight);
-            Text(24,92,"СЕКТОРЫ     /     08",15,dim);
-            for(int i=0;i<Size;i++)
+            Text(24,92,$"СЕКТОРЫ    {sectorOffset+1}–{sectorOffset+VisibleSectors} / {Size}",15,dim);
+            Text(Side-21,92,"‹       ›",23,cyan,TextAnchor.MiddleRight);
+            for(int i=sectorOffset;i<sectorOffset+VisibleSectors;i++)
             {
-                float y=113+i*31;
+                float y=113+(i-sectorOffset)*31;
                 if(ship.target.sector==i || (mouse.x<Side && mouse.y>=y && mouse.y<y+31)) Box(12,y,Side-24,30,Fade(Colors[i],.16f));
                 Box(12,y,3,30,Colors[i]);
-                Text(26,y+15,Code(i),14,Colors[i]); Text(61,y+15,Names[i],17,white);
+                Text(26,y+15,Code(i),14,Colors[i]); Text(61,y+15,Names[i],17,white,Left,170);
+                if(Atlas.OnRing(i))Circle(new Vector2(Side-83,y+15),4.6f,cyan,10,1.7f);
                 Text(Side-23,y+15,i==ship.sector?"ВЫ":Atlas.States[Atlas.Rulers[i]],13,i==ship.sector?cyan:dim,TextAnchor.MiddleRight);
             }
             var list=Local(ship.target.sector);
@@ -262,8 +253,9 @@ namespace Gex
             }
             else Text(Side/2,h-84,"О СЕКТОРЕ",15,cyan,TextAnchor.MiddleCenter);
             Box(0,h-50,w,50,ink);
-            Text(22,h-25,"ЛКМ   Выбрать / двигать       ПКМ   Лететь       Колесо   Масштаб       Home   Обзор",16,dim,TextAnchor.MiddleLeft,750);
-            Box(w-429,h-26,32,3,cyan);Text(w-386,h-25,"Магистраль",15,white);
+            Text(22,h-25,"ЛКМ   Выбор / сдвиг       ПКМ   Лететь       Колесо   Масштаб       Home   Обзор",16,dim,TextAnchor.MiddleLeft,735);
+            Box(w-639,h-26,29,2,dim);Text(w-598,h-25,"Переход",15,white);
+            Box(w-483,h-27,32,4,cyan);Text(w-441,h-25,"Великое кольцо  /  F",15,white);
             Box(w-227,h-26,32,3,amber);Text(w-183,h-25,"Маршрут",15,white);
         }
     }
